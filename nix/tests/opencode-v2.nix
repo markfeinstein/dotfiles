@@ -12,6 +12,14 @@ let
   workCliText = configText work "cli.json";
   personalServer = builtins.fromJSON personalServerText;
   workServer = builtins.fromJSON workServerText;
+  rexText = personal.config.home.file."dev/dotfiles/opencode.json".text;
+  rex = builtins.fromJSON rexText;
+  solidcraftText =
+    if pkgs.stdenv.hostPlatform.isDarwin then
+      personal.config.home.file."Documents/3D Models/opencode.json".text
+    else
+      "{}";
+  solidcraft = builtins.fromJSON solidcraftText;
   cli = builtins.fromJSON personalCliText;
   asksFor =
     resource:
@@ -19,6 +27,8 @@ let
   personalServerFile = pkgs.writeText "opencode-personal.json" personalServerText;
   workServerFile = pkgs.writeText "opencode-work.json" workServerText;
   cliFile = pkgs.writeText "opencode-cli.json" personalCliText;
+  rexFile = pkgs.writeText "opencode-rex.json" rexText;
+  solidcraftFile = pkgs.writeText "opencode-solidcraft.json" solidcraftText;
 in
 assert personalServer."$schema" == "https://opencode.ai/config.json";
 assert personalServer.model == "openai/gpt-6.1-terra";
@@ -31,16 +41,20 @@ assert personalServer.compaction.buffer == "20%";
 assert personalServer.experimental.background_compaction;
 assert personalServer.worktree.directory == "..";
 assert personalServer.experimental.todo;
+assert personalServer.mcp.servers == { };
+assert workServer.mcp.servers == { };
+assert rex.mcp.servers.superlogical.url == "https://www.superlogical.com/rex/community-mcp";
 assert (
   if pkgs.stdenv.hostPlatform.isDarwin then
-    personalServer.mcp.servers.solidcraft.command == [
+    solidcraft.mcp.servers.solidcraft.command == [
       "/Applications/SolidCraft.app/Contents/MacOS/solidcraft-cli"
       "mcp"
     ]
   else
-    personalServer.mcp.servers == { }
+    !(personal.config.home.file ? "Documents/3D Models/opencode.json")
 );
-assert workServer.mcp.servers == { };
+assert !(work.config.home.file ? "dev/dotfiles/opencode.json");
+assert !(work.config.home.file ? "Documents/3D Models/opencode.json");
 assert asksFor "git push *";
 assert asksFor "rm *";
 assert asksFor "sudo *";
@@ -73,7 +87,7 @@ pkgs.runCommand "opencode-v2-config-check"
   }
   ''
     check-jsonschema --schemafile ${pkgs.opencode}/share/config.json \
-      ${personalServerFile} ${workServerFile}
+      ${personalServerFile} ${workServerFile} ${rexFile} ${solidcraftFile}
     check-jsonschema --schemafile ${pkgs.opencode}/share/cli.json ${cliFile}
     touch "$out"
   ''
