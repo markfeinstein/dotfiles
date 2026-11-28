@@ -7,6 +7,9 @@
 let
   cfg = config.dotfiles.homebrew;
   primaryUser = config.system.primaryUser;
+  personalTap = pkgs.runCommandLocal "homebrew-dotfiles-tap" { } ''
+    cp -R ${../../../homebrew} "$out"
+  '';
   orcaSlicerCask = "orcaslicer@nightly";
   orcaSlicerBaseCask = builtins.head (lib.splitString "@" orcaSlicerCask);
   commonCasks = [
@@ -19,6 +22,8 @@ let
     "tailscale-app"
     "discord"
     "libation"
+    "solidcraft"
+    "mark/dotfiles/mitcad"
     {
       name = "navigator";
       greedy = true;
@@ -57,6 +62,10 @@ in
   };
 
   config = {
+    nix-homebrew.taps = lib.mkIf (config.profile.name == "personal") {
+      "mark/dotfiles" = personalTap;
+    };
+
     homebrew = {
       enable = true;
       enableZshIntegration = true;
