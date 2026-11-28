@@ -83,7 +83,27 @@ const APPROVAL_FIELD_NAMES = new Set([
   "script_id",
   "service",
   "url_path",
+  // Jira targets, so an Atlassian prompt names the issue it changes.
+  "inwardissue",
+  "issueidorkey",
+  "issuekey",
+  "linktype",
+  "outwardissue",
+  "projectkey",
+  "summary",
+  "transitionid",
 ]);
+// Shown only at the top level: the operation an execute-style router runs
+// (Atlassian executeWrite's `name`). Nested `name` keys are field values.
+const TOP_LEVEL_APPROVAL_FIELD_NAMES = new Set(["name"]);
+
+function isApprovalField(key: string, depth: number): boolean {
+  const normalized = key.toLowerCase();
+  return (
+    APPROVAL_FIELD_NAMES.has(normalized) ||
+    (depth === 0 && TOP_LEVEL_APPROVAL_FIELD_NAMES.has(normalized))
+  );
+}
 const PRIVACY_SENSITIVE_TOOL_NAMES = new Set(["ha_get_camera_image"]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -472,7 +492,7 @@ function renderApprovalValue(value: unknown): string | undefined {
   return;
 }
 
-function collectApprovalFields(
+export function collectApprovalFields(
   value: unknown,
   prefix = "",
   depth = 0,
@@ -483,7 +503,7 @@ function collectApprovalFields(
   for (const [key, entry] of Object.entries(value)) {
     if (result.length >= MAX_APPROVAL_FIELDS) break;
     const path = prefix ? `${prefix}.${key}` : key;
-    const rendered = APPROVAL_FIELD_NAMES.has(key.toLowerCase())
+    const rendered = isApprovalField(key, depth)
       ? renderApprovalValue(entry)
       : undefined;
     if (rendered !== undefined) result.push(`${path}: ${rendered}`);

@@ -9,6 +9,7 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 import {
   evaluateMcpPermission,
+  formatMcpApprovalSummary,
   readPermissionConfig,
   registerMcpPermissions,
   resolveTrustedServers,
@@ -415,4 +416,19 @@ test("listed reads pass the gate only on the pinned endpoint", async () => {
       JSON.stringify(change),
     );
   }
+});
+
+test("approval prompts name the Jira operation, issue and summary", () => {
+  const summary = formatMcpApprovalSummary("atlassian/executeWrite", {
+    name: "editJiraIssue",
+    cloudId: "example-cloud",
+    inputs: {
+      issueIdOrKey: "SWE-1",
+      fields: { summary: "New title", priority: { name: "Major" } },
+    },
+  });
+  assert.match(summary, /- name: "editJiraIssue"/);
+  assert.match(summary, /- inputs\.issueIdOrKey: "SWE-1"/);
+  assert.match(summary, /- inputs\.fields\.summary: "New title"/);
+  assert.doesNotMatch(summary, /priority|Major|example-cloud/);
 });
