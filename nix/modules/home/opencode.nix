@@ -134,19 +134,7 @@ let
         catalog = 30000;
         execution = 43200000;
       };
-      servers = lib.optionalAttrs cfg.solidcraft.enable {
-        solidcraft = {
-          type = "local";
-          command = [
-            "/Applications/SolidCraft.app/Contents/MacOS/solidcraft-cli"
-            "mcp"
-          ];
-          disabled = false;
-          codemode = true;
-          protocol = "legacy";
-          pool = false;
-        };
-      };
+      servers = { };
     };
     worktree.directory = "..";
     experimental = {
@@ -155,6 +143,28 @@ let
       background_compaction = true;
       subagent_depth = 1;
       location_idle_timeout = "60 minutes";
+    };
+  };
+
+  solidcraftConfig = {
+    "$schema" = "https://opencode.ai/config.json";
+    mcp.servers.solidcraft = {
+      type = "local";
+      command = [
+        "/Applications/SolidCraft.app/Contents/MacOS/solidcraft-cli"
+        "mcp"
+      ];
+      codemode = true;
+      protocol = "legacy";
+      pool = false;
+    };
+  };
+
+  rexConfig = {
+    "$schema" = "https://opencode.ai/config.json";
+    mcp.servers.superlogical = {
+      type = "remote";
+      url = "https://www.superlogical.com/rex/community-mcp";
     };
   };
 
@@ -250,7 +260,7 @@ in
     solidcraft.enable = lib.mkOption {
       type = lib.types.bool;
       default = config.profile.name == "personal" && pkgs.stdenv.hostPlatform.isDarwin;
-      description = "Whether to configure the local SolidCraft MCP server";
+      description = "Whether to configure the SolidCraft MCP server for the 3D Models directory";
     };
   };
 
@@ -261,6 +271,14 @@ in
         message = "dotfiles.opencode requires OpenCode v2";
       }
     ];
+
+    home.file =
+      lib.optionalAttrs (config.profile.name == "personal") {
+        "dev/dotfiles/opencode.json".text = builtins.toJSON rexConfig;
+      }
+      // lib.optionalAttrs cfg.solidcraft.enable {
+        "Documents/3D Models/opencode.json".text = builtins.toJSON solidcraftConfig;
+      };
 
     xdg.configFile = {
       "opencode/opencode.json" = {

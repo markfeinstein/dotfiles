@@ -5,7 +5,7 @@ return function(context)
   local rex_cli = context.rex_cli
   local process_cwd = context.process_cwd
   local scratch_label = context.scratch_label or "Scratch Terminal"
-  local default_bounds = context.default_bounds or { 0.68, 0.04, 0.30, 0.92 }
+  local default_bounds = context.default_bounds or { 0.04, 0.04, 0.92, 0.40 }
   local state_by_session = {}
 
 local function copy_bounds(bounds)
