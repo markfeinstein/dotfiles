@@ -63,7 +63,9 @@ in
 
   config = {
     nix-homebrew.taps = lib.mkIf (config.profile.name == "personal") {
-      "mark/dotfiles" = personalTap;
+      # nix-homebrew uses the repository name, while Homebrew's tap name omits
+      # the conventional "homebrew-" prefix.
+      "mark/homebrew-dotfiles" = personalTap;
     };
 
     homebrew = {
@@ -119,24 +121,38 @@ in
       };
     };
 
-    system.activationScripts.preActivation.text = lib.mkIf cfg.printing.enable ''
-      stable_cask_receipt=${lib.escapeShellArg "${config.homebrew.prefix}/Caskroom/${orcaSlicerBaseCask}"}
-      configured_cask_receipt=${lib.escapeShellArg "${config.homebrew.prefix}/Caskroom/${orcaSlicerCask}"}
+    system.activationScripts.preActivation.text = lib.mkMerge [
+      (lib.mkIf cfg.applications.enable ''
+        legacy_tap_path=${lib.escapeShellArg "${config.homebrew.prefix}/Library/Taps/mark/dotfiles"}
 
-      if [ -e "$stable_cask_receipt" ] || [ -L "$stable_cask_receipt" ]; then
-        sudo \
-          --user=${lib.escapeShellArg config.homebrew.user} \
-          --set-home \
-          ${config.homebrew.prefix}/bin/brew uninstall --cask ${lib.escapeShellArg orcaSlicerBaseCask} >/dev/null 2>&1 || true
-      fi
+        if [ -L "$legacy_tap_path" ]; then
+          rm "$legacy_tap_path"
+        elif [ -d "$legacy_tap_path" ]; then
+          rm -r "$legacy_tap_path"
+        elif [ -e "$legacy_tap_path" ]; then
+          echo >&2 "unexpected non-directory at $legacy_tap_path"
+          exit 1
+        fi
+      '')
+      (lib.mkIf cfg.printing.enable ''
+        stable_cask_receipt=${lib.escapeShellArg "${config.homebrew.prefix}/Caskroom/${orcaSlicerBaseCask}"}
+        configured_cask_receipt=${lib.escapeShellArg "${config.homebrew.prefix}/Caskroom/${orcaSlicerCask}"}
 
-      if [ ! -e /Applications/OrcaSlicer.app ] \
-        && { [ -e "$configured_cask_receipt" ] || [ -L "$configured_cask_receipt" ]; }; then
-        sudo \
-          --user=${lib.escapeShellArg config.homebrew.user} \
-          --set-home \
-          ${config.homebrew.prefix}/bin/brew uninstall --cask ${lib.escapeShellArg orcaSlicerCask} >/dev/null 2>&1 || true
-      fi
-    '';
+        if [ -e "$stable_cask_receipt" ] || [ -L "$stable_cask_receipt" ]; then
+          sudo \
+            --user=${lib.escapeShellArg config.homebrew.user} \
+            --set-home \
+            ${config.homebrew.prefix}/bin/brew uninstall --cask ${lib.escapeShellArg orcaSlicerBaseCask} >/dev/null 2>&1 || true
+        fi
+
+        if [ ! -e /Applications/OrcaSlicer.app ] \
+          && { [ -e "$configured_cask_receipt" ] || [ -L "$configured_cask_receipt" ]; }; then
+          sudo \
+            --user=${lib.escapeShellArg config.homebrew.user} \
+            --set-home \
+            ${config.homebrew.prefix}/bin/brew uninstall --cask ${lib.escapeShellArg orcaSlicerCask} >/dev/null 2>&1 || true
+        fi
+      '')
+    ];
   };
 }
