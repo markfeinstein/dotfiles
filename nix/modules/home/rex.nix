@@ -69,6 +69,10 @@ let
   managedLazygit = config.programs.lazygit.package;
   managedNeovim = config.programs.neovim.finalPackage;
   rexPicker = pkgs.rex-picker;
+  rexGhDash = pkgs.runCommand "rex-gh-dash" { meta.mainProgram = "rex-gh-dash"; } ''
+    mkdir -p "$out/bin"
+    ln -s ${lib.getExe pkgs.gh-dash} "$out/bin/rex-gh-dash"
+  '';
   rexBundledCli = cfg.bundledCliPath;
   rexConfigSource =
     pkgs.runCommand "dotfiles-rex-config"
@@ -185,12 +189,15 @@ in
         };
 
         home = {
-          packages = [ rexCli ];
+          # init.lua runs these by bare name on the session's server host.
+          packages = [
+            rexCli
+            rexPicker
+            rexGhDash
+            rexLazygit
+          ];
           file = {
-            ".local/bin/rex-picker".source = lib.getExe rexPicker;
-            ".local/bin/rex-gh-dash".source = lib.getExe pkgs.gh-dash;
             ".local/bin/rex-history-picker".source = lib.getExe rexHistoryPicker;
-            ".local/bin/rex-lazygit".source = lib.getExe rexLazygit;
             ".local/bin/rex-label-window".source = lib.getExe rexLabelWindow;
             ".pi/agent/extensions/rex-model-picker.ts".source = ../../../agents/extensions/rex-model-picker.ts;
             ".pi/agent/extensions/rex-tab-label.ts".source = ../../../agents/extensions/rex-tab-label.ts;
