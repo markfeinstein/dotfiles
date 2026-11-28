@@ -432,3 +432,160 @@ test("approval prompts name the Jira operation, issue and summary", () => {
   assert.match(summary, /- inputs\.fields\.summary: "New title"/);
   assert.doesNotMatch(summary, /priority|Major|example-cloud/);
 });
+
+async function batchHarness(tools: Array<{ name: string; annotations?: Record<string, boolean> }>) {
+  const root = mkdtempSync(join(tmpdir(), "mcp-permissions-batch-"));
+  const handlers = new Map<string, (event: unknown, context: any) => unknown>();
+  let batchTool: any;
+  let clock = 1_000_000;
+  const prompts: string[] = [];
+  let answer = "Approve batch";
+  const configPath = join(root, "mcp-permissions.json");
+  writeFileSync(configPath, JSON.stringify({ trustedServers: { docs: { exactUrl: DOCS_URL } } }));
+  mkdirSync(join(root, ".pi", "agent"), { recursive: true });
+  writeFileSync(
+    join(root, ".pi", "agent", "mcp.json"),
+    JSON.stringify({ mcpServers: { docs: { url: DOCS_URL } } }),
+  );
+  const pi = {
+    on(event: string, handler: (event: unknown, context: any) => unknown) {
+      handlers.set(event, handler);
+    },
+    registerTool(definition: unknown) {
+      batchTool = definition;
+    },
+    getMcpServers: () => [],
+    getAllTools: () => tools,
+  } as unknown as ExtensionAPI;
+  registerMcpPermissions(pi, { configPath, homeDirectory: root, now: () => clock });
+  const ui = {
+    select(message: string) {
+      prompts.push(message);
+      return answer;
+    },
+  };
+  const start = () =>
+    handlers.get("session_start")?.({}, { cwd: join(root, "project"), isProjectTrusted: () => false });
+  await start();
+  return {
+    prompts,
+    start,
+    answer(value: string) {
+      answer = value;
+    },
+    advance(ms: number) {
+      clock += ms;
+    },
+    async approve(calls: unknown, hasUI = true) {
+      const result = await batchTool.execute("id", { purpose: "Label tickets", calls }, undefined, undefined, { hasUI, ui });
+      return { isError: result.isError === true, text: result.content[0].text as string };
+    },
+    async call(toolName: string, input: unknown) {
+      const before = prompts.length;
+      const result = await handlers.get("tool_call")?.({ toolName, input }, { hasUI: true, ui: { select: (m: string) => { prompts.push(m); return "Deny"; } } });
+      return { blocked: (result as { block?: boolean } | undefined)?.block === true, prompted: prompts.length > before };
+    },
+    cleanup() {
+      rmSync(root, { recursive: true, force: true });
+    },
+  };
+}
+
+const EDIT = "mcp__docs__executeWrite";
+const editOf = (key: string) => ({ name: "editJiraIssue", cloudId: "c", inputs: { issueIdOrKey: key, fields: { labels: ["x"] } } });
+const scopeOf = (key: string) => ({ name: "editJiraIssue", "inputs.issueIdOrKey": key });
+
+test("an approved batch lets each listed call through once", async () => {
+  const gate = await batchHarness([{ name: EDIT }]);
+  try {
+    const approval = await gate.approve([
+      { tool: EDIT, scope: scopeOf("SWE-1") },
+      { tool: EDIT, scope: scopeOf("SWE-2") },
+    ]);
+    assert.equal(approval.isError, false);
+    assert.equal(gate.prompts.length, 1);
+    assert.match(gate.prompts[0], /Approve 2 MCP calls[\s\S]*Purpose: Label tickets[\s\S]*inputs\.issueIdOrKey: "SWE-2"/);
+    assert.deepEqual(await gate.call(EDIT, editOf("SWE-1")), { blocked: false, prompted: false });
+    assert.deepEqual(await gate.call(EDIT, editOf("SWE-2")), { blocked: false, prompted: false });
+    assert.deepEqual(await gate.call(EDIT, editOf("SWE-1")), { blocked: true, prompted: true }, "used once");
+    assert.deepEqual(await gate.call(EDIT, editOf("SWE-3")), { blocked: true, prompted: true }, "unlisted");
+  } finally {
+    gate.cleanup();
+  }
+});
+
+test("a call whose prompt fields differ from the list still asks", async () => {
+  const gate = await batchHarness([{ name: EDIT }]);
+  try {
+    await gate.approve([{ tool: EDIT, scope: scopeOf("SWE-1") }]);
+    const withSummary = editOf("SWE-1");
+    (withSummary.inputs.fields as Record<string, unknown>).summary = "New title";
+    assert.deepEqual(await gate.call(EDIT, withSummary), { blocked: true, prompted: true });
+    assert.deepEqual(
+      await gate.call(EDIT, { ...editOf("SWE-1"), name: "addOrEditJiraIssueComment" }),
+      { blocked: true, prompted: true },
+    );
+  } finally {
+    gate.cleanup();
+  }
+});
+
+test("batch grants expire, reset with the session, and vanish when a batch is denied", async () => {
+  const gate = await batchHarness([{ name: EDIT }]);
+  try {
+    await gate.approve([{ tool: EDIT, scope: scopeOf("SWE-1") }]);
+    gate.advance(31 * 60 * 1000);
+    assert.equal((await gate.call(EDIT, editOf("SWE-1"))).prompted, true, "expired");
+
+    await gate.approve([{ tool: EDIT, scope: scopeOf("SWE-1") }]);
+    await gate.start();
+    assert.equal((await gate.call(EDIT, editOf("SWE-1"))).prompted, true, "new session");
+
+    await gate.approve([{ tool: EDIT, scope: scopeOf("SWE-1") }]);
+    gate.answer("Deny");
+    const denied = await gate.approve([{ tool: EDIT, scope: scopeOf("SWE-2") }]);
+    assert.match(denied.text, /denied/);
+    assert.equal((await gate.call(EDIT, editOf("SWE-1"))).prompted, true, "denial clears grants");
+  } finally {
+    gate.cleanup();
+  }
+});
+
+test("batches refuse destructive, unpinned, unregistered and unshown-field calls", async () => {
+  const gate = await batchHarness([
+    { name: EDIT },
+    { name: "mcp__docs__deletePage", annotations: { destructiveHint: true } },
+    { name: "mcp__docs__executeDestructive" },
+    { name: "mcp__other__executeWrite" },
+  ]);
+  try {
+    for (const calls of [
+      [{ tool: "mcp__docs__deletePage", scope: scopeOf("SWE-1") }],
+      [{ tool: "mcp__docs__executeDestructive", scope: scopeOf("SWE-1") }],
+      [{ tool: "mcp__other__executeWrite", scope: scopeOf("SWE-1") }],
+      [{ tool: "mcp__docs__unknown", scope: scopeOf("SWE-1") }],
+      [{ tool: "bash", scope: scopeOf("SWE-1") }],
+      [{ tool: EDIT, scope: { "inputs.commentBody": "hello" } }],
+      [{ tool: EDIT, scope: { "inputs.name": "nested names are not shown" } }],
+      [{ tool: EDIT, scope: {} }],
+      [],
+    ]) {
+      const result = await gate.approve(calls);
+      assert.equal(result.isError, true, JSON.stringify(calls));
+    }
+    assert.equal(gate.prompts.length, 0, "invalid batches never prompt");
+    assert.equal((await gate.approve([{ tool: EDIT, scope: scopeOf("SWE-1") }], false)).isError, true, "no UI");
+  } finally {
+    gate.cleanup();
+  }
+});
+
+test("calls with no prompt fields cannot match a batch", async () => {
+  const gate = await batchHarness([{ name: EDIT }]);
+  try {
+    await gate.approve([{ tool: EDIT, scope: scopeOf("SWE-1") }]);
+    assert.equal((await gate.call(EDIT, { inputs: { body: "x" } })).prompted, true);
+  } finally {
+    gate.cleanup();
+  }
+});

@@ -46,6 +46,7 @@ type PermissionConfig = {
 type PermissionOptions = {
   configPath?: string;
   homeDirectory?: string;
+  now?: () => number;
   resolveTrustedServers?: (
     cwd: string,
     projectTrusted: boolean,
@@ -105,6 +106,11 @@ function isApprovalField(key: string, depth: number): boolean {
   );
 }
 const PRIVACY_SENSITIVE_TOOL_NAMES = new Set(["ha_get_camera_image"]);
+const BATCH_TOOL_NAME = "mcp_approve_batch";
+const MAX_BATCH_CALLS = 50;
+const MAX_BATCH_PURPOSE_LENGTH = 200;
+const BATCH_LIFETIME_MS = 30 * 60 * 1000;
+const APPROVE_BATCH = "Approve batch";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -520,6 +526,94 @@ export function formatMcpApprovalSummary(label: string, args: unknown): string {
     : `${label}\nRequest scope:\n${fields.map((field) => `- ${field}`).join("\n")}\nOther argument values are hidden.`;
 }
 
+type BatchCall = { toolName: string; label: string; fields: string[] };
+type BatchGrant = { toolName: string; signature: string };
+type ToolInfo = { name: string; annotations?: ToolAnnotations };
+
+// A call's identity for batch approval: the same fields its prompt shows.
+export function approvalSignature(fields: readonly string[]): string {
+  return [...fields].sort().join("\n");
+}
+
+// Render a declared batch scope the way collectApprovalFields renders a call.
+// Only paths the prompt would show are accepted, so every listed value is one
+// the user sees and the gate can compare.
+export function renderBatchScope(scope: unknown): string[] | undefined {
+  if (!isRecord(scope)) return;
+  const entries = Object.entries(scope);
+  if (entries.length === 0 || entries.length > MAX_APPROVAL_FIELDS) return;
+  const fields: string[] = [];
+  for (const [path, value] of entries) {
+    const segments = path.split(".");
+    if (segments.some((segment) => !segment)) return;
+    const last = segments[segments.length - 1];
+    if (!isApprovalField(last, segments.length - 1)) return;
+    const rendered = renderApprovalValue(value);
+    if (rendered === undefined) return;
+    fields.push(`${path}: ${rendered}`);
+  }
+  return fields;
+}
+
+function batchIneligibility(
+  tool: ToolInfo | undefined,
+  originalToolName: string,
+): string | undefined {
+  if (!tool) return "is not a registered tool";
+  if (tool.annotations?.destructiveHint === true || /destructive/i.test(originalToolName))
+    return "is destructive and must be approved on its own";
+  if (PRIVACY_SENSITIVE_TOOL_NAMES.has(originalToolName))
+    return "is privacy-sensitive and must be approved on its own";
+  return;
+}
+
+export function validateBatch(
+  calls: unknown,
+  tools: readonly ToolInfo[],
+  trustedServers: ReadonlyMap<string, TrustedServer>,
+): { calls: BatchCall[] } | { error: string } {
+  if (!Array.isArray(calls) || calls.length === 0 || calls.length > MAX_BATCH_CALLS)
+    return { error: `List between 1 and ${MAX_BATCH_CALLS} calls.` };
+  const checked: BatchCall[] = [];
+  for (const [index, entry] of calls.entries()) {
+    const position = `Call ${index + 1}`;
+    if (!isRecord(entry) || typeof entry.tool !== "string")
+      return { error: `${position} needs a tool name.` };
+    const call = parseNativeMcpToolName(entry.tool);
+    if (!call) return { error: `${position}: ${entry.tool} is not an MCP tool.` };
+    if (!trustedServers.has(call.serverName))
+      return { error: `${position}: server ${call.serverName} is not pinned.` };
+    const reason = batchIneligibility(
+      tools.find((tool) => tool.name === entry.tool),
+      call.originalToolName,
+    );
+    if (reason) return { error: `${position}: ${entry.tool} ${reason}.` };
+    const fields = renderBatchScope(entry.scope);
+    if (!fields)
+      return {
+        error: `${position}: scope must give 1 to ${MAX_APPROVAL_FIELDS} fields the approval prompt shows (for example name, inputs.issueIdOrKey), with short plain values.`,
+      };
+    checked.push({
+      toolName: entry.tool,
+      label: `${call.serverName}/${call.originalToolName}`,
+      fields,
+    });
+  }
+  return { calls: checked };
+}
+
+function plainText(value: string, limit: number): string {
+  return value.replace(/[\u0000-\u001f\u007f]+/g, " ").trim().slice(0, limit);
+}
+
+function textResult(text: string, isError = false) {
+  return {
+    content: [{ type: "text" as const, text }],
+    details: undefined,
+    ...(isError ? { isError: true } : {}),
+  };
+}
+
 export function registerMcpPermissions(
   pi: ExtensionAPI,
   options: PermissionOptions = {},
@@ -528,9 +622,117 @@ export function registerMcpPermissions(
   const configPath =
     options.configPath ??
     join(homeDirectory, ".pi", "agent", "extensions", CONFIG_FILE);
+  const now = options.now ?? Date.now;
   let trustedServers = new Map<string, TrustedServer>();
+  let batchGrants: BatchGrant[] = [];
+  let batchExpiresAt = 0;
+
+  // Use one listed, unexpired grant for this exact call, if there is one.
+  function consumeBatchGrant(
+    toolName: string,
+    originalToolName: string,
+    annotations: ToolAnnotations | undefined,
+    input: unknown,
+  ): boolean {
+    if (batchGrants.length === 0) return false;
+    if (now() > batchExpiresAt) {
+      batchGrants = [];
+      return false;
+    }
+    if (batchIneligibility({ name: toolName, annotations }, originalToolName))
+      return false;
+    const fields = collectApprovalFields(input);
+    if (fields.length === 0) return false;
+    const signature = approvalSignature(fields);
+    const index = batchGrants.findIndex(
+      (grant) => grant.toolName === toolName && grant.signature === signature,
+    );
+    if (index < 0) return false;
+    batchGrants.splice(index, 1);
+    return true;
+  }
+
+  // Real Pi always provides registerTool; test doubles in other repositories
+  // that only exercise the gate may not.
+  if (typeof pi.registerTool === "function") {
+    pi.registerTool({
+      name: BATCH_TOOL_NAME,
+      label: "Approve MCP batch",
+      description:
+        "Ask the user once to approve a list of MCP calls that would otherwise each prompt. Each listed call then runs once without asking, for 30 minutes, when its tool and the fields its approval prompt shows match the list exactly. Destructive, privacy-sensitive and unpinned-server calls cannot be batched. A new batch replaces any unused one.",
+      promptSnippet: "Ask the user once to approve a listed batch of MCP writes",
+      promptGuidelines: [
+        "Use mcp_approve_batch before running several MCP writes the user has already agreed to, listing each call's full tool name and, as scope, every field its approval prompt would show (such as name and inputs.issueIdOrKey) with the exact values the call will send. A call that is unlisted or differs still prompts.",
+      ],
+      parameters: {
+        type: "object",
+        additionalProperties: false,
+        required: ["purpose", "calls"],
+        properties: {
+          purpose: {
+            type: "string",
+            minLength: 1,
+            maxLength: MAX_BATCH_PURPOSE_LENGTH,
+            description: "One line saying what the batch does, shown to the user.",
+          },
+          calls: {
+            type: "array",
+            minItems: 1,
+            maxItems: MAX_BATCH_CALLS,
+            items: {
+              type: "object",
+              additionalProperties: false,
+              required: ["tool", "scope"],
+              properties: {
+                tool: {
+                  type: "string",
+                  description: "Full tool name, for example mcp__atlassian__executeWrite.",
+                },
+                scope: {
+                  type: "object",
+                  description:
+                    "Every field the call's approval prompt shows, by dotted path, with the exact value the call sends, for example {\"name\": \"editJiraIssue\", \"inputs.issueIdOrKey\": \"SWE-1\"}.",
+                  additionalProperties: { type: ["string", "number", "boolean"] },
+                },
+              },
+            },
+          },
+        },
+      },
+      async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
+        if (!ctx.hasUI)
+          return textResult("Batch approval needs an interactive session; each call will prompt or be blocked as usual.", true);
+        const input = params as { purpose?: unknown; calls?: unknown };
+        const checked = validateBatch(input.calls, pi.getAllTools(), trustedServers);
+        if ("error" in checked) return textResult(checked.error, true);
+        const expiresAt = now() + BATCH_LIFETIME_MS;
+        const until = new Date(expiresAt).toTimeString().slice(0, 5);
+        const purpose = plainText(String(input.purpose ?? ""), MAX_BATCH_PURPOSE_LENGTH);
+        const list = checked.calls
+          .map((call, index) => `${index + 1}. ${call.label}: ${call.fields.join(", ")}`)
+          .join("\n");
+        const selection = await ctx.ui.select(
+          `Approve ${checked.calls.length} MCP calls as one batch?\nPurpose: ${purpose}\n${list}\nEach listed call runs once without asking again until ${until}. Other argument values are hidden. Any other call still asks.`,
+          [APPROVE_BATCH, "Deny"],
+        );
+        if (selection !== APPROVE_BATCH) {
+          batchGrants = [];
+          return textResult("The user denied the batch; nothing was approved.");
+        }
+        batchGrants = checked.calls.map((call) => ({
+          toolName: call.toolName,
+          signature: approvalSignature(call.fields),
+        }));
+        batchExpiresAt = expiresAt;
+        return textResult(
+          `Approved ${checked.calls.length} calls, each once, until ${until}. Send each with exactly the listed values; a call that differs still asks.`,
+        );
+      },
+    });
+  }
 
   pi.on("session_start", (_event, ctx) => {
+    batchGrants = [];
     trustedServers = new Map(
       options.resolveTrustedServers?.(ctx.cwd, ctx.isProjectTrusted()) ??
         resolveTrustedServers(
@@ -558,6 +760,11 @@ export function registerMcpPermissions(
       trust?.readOnlyTools,
     );
     if (decision.kind === "allow") return;
+    if (
+      trust !== undefined &&
+      consumeBatchGrant(event.toolName, call.originalToolName, annotations, event.input)
+    )
+      return;
     if (!ctx.hasUI) {
       return {
         block: true,
