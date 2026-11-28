@@ -14,6 +14,7 @@
     homelab.enable = true;
 
     rex.passwordPicker.enable = true;
+    rebuild.githubTokenReference = "op://Homelab/GitHub Personal Access Token/credential";
 
     neovim.features.ai = true;
 

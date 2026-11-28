@@ -89,7 +89,110 @@ test_lockfile_commit_subject() {
   printf 'ok lockfile-only commit skips Pi\n'
 }
 
+test_github_token_injection() {
+  local store="$root/password-store" marker="$root/github-token" args config
+  mkdir -p "$store/github"
+  touch "$store/github/nix-api-token.gpg"
+
+  (
+    eval "$(awk '/^run_flake_update\(\) \{/,/^\}/' "$rebuild")"
+    export PASSWORD_STORE_DIR="$store"
+    export NIX_CONFIG='warn-dirty = false'
+    nix_github_token_entry=github/nix-api-token
+    nix_github_token_reference=''
+    fail() { printf 'FAIL GitHub token injection: %s\n' "$*" >&2; exit 1; }
+    pass() {
+      [[ "$*" == 'show github/nix-api-token' ]] || exit 1
+      printf 'EXAMPLE_TOKEN\nmetadata that must not be passed to Nix\n'
+    }
+    nix() {
+      printf '%s\n' "$*" >"$marker.args"
+      printf '%s\n' "${NIX_CONFIG:-}" >"$marker.config"
+    }
+    run_flake_update nixpkgs
+  )
+
+  args=$(<"$marker.args")
+  config=$(<"$marker.config")
+  [[ "$args" == 'flake update nixpkgs' && "$args" != *EXAMPLE_TOKEN* ]] || {
+    printf 'FAIL GitHub token injection: token reached command arguments\n' >&2
+    exit 1
+  }
+  [[ "$config" == *'warn-dirty = false'* \
+    && "$config" == *'extra-access-tokens = github.com=EXAMPLE_TOKEN'* \
+    && "$config" != *'metadata that must not be passed to Nix'* ]] || {
+    printf 'FAIL GitHub token injection: unexpected NIX_CONFIG\n' >&2
+    exit 1
+  }
+  printf 'ok GitHub token is scoped to Nix configuration\n'
+}
+
+test_onepassword_github_token_fallback() {
+  local store="$root/onepassword-store" marker="$root/github-onepassword" args config
+  mkdir -p "$store"
+
+  (
+    eval "$(awk '/^run_flake_update\(\) \{/,/^\}/' "$rebuild")"
+    export PASSWORD_STORE_DIR="$store"
+    export NIX_CONFIG='warn-dirty = false'
+    nix_github_token_entry=github/nix-api-token
+    nix_github_token_reference='op://Private/Nix GitHub API token/password'
+    fail() { printf 'FAIL 1Password GitHub token: %s\n' "$*" >&2; exit 1; }
+    op() {
+      printf '%s\n' "$*" >"$marker.op-args"
+      printf 'EXAMPLE_OP_TOKEN\n'
+    }
+    nix() {
+      printf '%s\n' "$*" >"$marker.args"
+      printf '%s\n' "${NIX_CONFIG:-}" >"$marker.config"
+    }
+    run_flake_update
+  )
+
+  args=$(<"$marker.args")
+  config=$(<"$marker.config")
+  [[ "$(<"$marker.op-args")" == 'read op://Private/Nix GitHub API token/password' \
+    && "$args" == 'flake update' \
+    && "$args" != *EXAMPLE_OP_TOKEN* \
+    && "$config" == *'extra-access-tokens = github.com=EXAMPLE_OP_TOKEN'* ]] || {
+    printf 'FAIL 1Password GitHub token: unexpected credential flow\n' >&2
+    exit 1
+  }
+  printf 'ok 1Password GitHub token is scoped to Nix configuration\n'
+}
+
+test_missing_github_token_falls_back() {
+  local store="$root/empty-password-store" marker="$root/github-fallback"
+  mkdir -p "$store"
+
+  (
+    eval "$(awk '/^run_flake_update\(\) \{/,/^\}/' "$rebuild")"
+    export PASSWORD_STORE_DIR="$store"
+    export NIX_CONFIG='warn-dirty = false'
+    nix_github_token_entry=github/nix-api-token
+    nix_github_token_reference=''
+    fail() { printf 'FAIL GitHub token fallback: %s\n' "$*" >&2; exit 1; }
+    pass() { touch "$marker.pass-called"; exit 1; }
+    nix() {
+      printf '%s\n' "$*" >"$marker.args"
+      printf '%s\n' "${NIX_CONFIG:-}" >"$marker.config"
+    }
+    run_flake_update
+  )
+
+  [[ ! -e "$marker.pass-called" \
+    && "$(<"$marker.args")" == 'flake update' \
+    && "$(<"$marker.config")" == 'warn-dirty = false' ]] || {
+    printf 'FAIL GitHub token fallback: missing entry changed update behavior\n' >&2
+    exit 1
+  }
+  printf 'ok missing GitHub token keeps unauthenticated update behavior\n'
+}
+
 test_lockfile_commit_subject
+test_github_token_injection
+test_onepassword_github_token_fallback
+test_missing_github_token_falls_back
 
 expect 'no persisted source uses the default' 'github:markfeinstein/dotfiles/main remote'
 
