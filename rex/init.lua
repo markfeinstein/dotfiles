@@ -3,11 +3,14 @@
 -- with no remote hosts.
 
 local yabai = "/Applications/Yabai.app/Contents/MacOS/yabai"
-local rex_picker = os.getenv("REX_PICKER_PATH") or (os.getenv("HOME") .. "/.local/bin/rex-picker")
-local rex_gh_dash = os.getenv("HOME") .. "/.local/bin/rex-gh-dash"
+-- Helpers run on the server that owns the session, which may be another host
+-- with a different home directory. Name them bare so that host's login PATH
+-- resolves them; Home Manager installs them in the user profile.
+local rex_picker = os.getenv("REX_PICKER_PATH") or "rex-picker"
+local rex_gh_dash = "rex-gh-dash"
 local rex_capture = "@rex_capture@"
 local scrollback_editor = "@scrollback_editor@"
-local rex_lazygit = os.getenv("HOME") .. "/.local/bin/rex-lazygit"
+local rex_lazygit = "rex-lazygit"
 local git_project = "@git_project@"
 -- Home Manager replaces this exact default for profiles that enable the
 -- personal password-store picker.
@@ -40,9 +43,12 @@ local function copy_bounds(bounds)
 end
 
 local function open_terminal_layer(label, command, bounds, cwd)
+  -- With shell = "none", PATH comes from the invoking Rex app's environment.
+  -- Rex cannot probe a Nushell login shell, so use zsh's login environment,
+  -- which nix-darwin and Home Manager populate on the server's host.
   local options = {
     command = command,
-    shell = "none",
+    shell = "/bin/zsh",
   }
   if cwd ~= nil then
     options.cwd = cwd
