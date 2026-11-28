@@ -94,6 +94,12 @@ let
             enable = true;
             user = config.system.primaryUser;
             autoMigrate = true;
+            extraEnv = {
+              # The Nix-managed repository has no Git revisions. Homebrew 5
+              # requires commit-shaped placeholders for its update report.
+              HOMEBREW_UPDATE_BEFORE = "0000000000000000000000000000000000000000";
+              HOMEBREW_UPDATE_AFTER = "0000000000000000000000000000000000000000";
+            };
             # The Homebrew launcher filters nix-darwin's mas from Bundle's PATH.
             package = pkgs.applyPatches {
               name = "brew-bundle-mas";

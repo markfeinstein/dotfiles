@@ -14,6 +14,7 @@ let
   '';
   rebuild = pkgs.writeShellApplication {
     name = "rebuild";
+    # Use the installed Nix client so Determinate-specific settings remain valid.
     runtimeInputs = [
       pkgs.bash
       pkgs.coreutils
@@ -21,7 +22,6 @@ let
       pkgs.git
       pkgs.gnugrep
       pkgs.gnused
-      pkgs.nix
     ];
     text = commitModelDefault + script;
   };
