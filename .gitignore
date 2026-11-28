@@ -14,6 +14,9 @@ __pycache__/
 *.py[cod]
 node_modules/
 
+# Home Manager-managed project configuration
+/opencode.json
+
 # Local environment and credential files
 .env
 .env.*
