@@ -20,6 +20,8 @@ repo="${DOTFILES_REPO:-}"
 # Pi runs without extensions here, so its default model may be one this
 # account can't use; profiles name one that works.
 commit_model="${DOTFILES_COMMIT_MODEL:-}"
+nix_github_token_entry="${DOTFILES_NIX_GITHUB_TOKEN_ENTRY:-github/nix-api-token}"
+nix_github_token_reference="${DOTFILES_NIX_GITHUB_TOKEN_REFERENCE:-}"
 source_mode=auto
 mode=switch
 dry_run=0
@@ -92,7 +94,10 @@ Remote source precedence:
 Environment:
   DOTFILES_PROFILE, DOTFILES_PROFILE_FILE, DOTFILES_SOURCE_DIR, DOTFILES_HOST,
   DOTFILES_FLAKE, DOTFILES_PERSONAL_FLAKE, DOTFILES_WORK_FLAKE, DOTFILES_REPO,
-  DOTFILES_COMMIT_MODEL (Pi model for commit subjects, such as openai/gpt-6.2-astra)
+  DOTFILES_COMMIT_MODEL (Pi model for commit subjects, such as openai/gpt-6.2-astra),
+  DOTFILES_NIX_GITHUB_TOKEN_ENTRY (preferred pass entry for Nix's GitHub API token;
+  defaults to github/nix-api-token), DOTFILES_NIX_GITHUB_TOKEN_REFERENCE
+  (fallback 1Password secret reference; empty disables that lookup)
 HELP
 }
 
@@ -601,6 +606,40 @@ format_nix() {
   done < <(git ls-files -z -c -o --exclude-standard -- '*.nix')
 }
 
+run_flake_update() {
+  local token nix_config status password_store entry_file credential_source
+
+  password_store=${PASSWORD_STORE_DIR:-$HOME/.password-store}
+  entry_file="$password_store/$nix_github_token_entry.gpg"
+  if [[ -n "$nix_github_token_entry" && -e "$entry_file" ]]; then
+    command -v pass >/dev/null 2>&1 \
+      || fail "pass is unavailable for GitHub API token entry: $nix_github_token_entry"
+    token=$(pass show "$nix_github_token_entry" 2>/dev/null) \
+      || fail "could not read GitHub API token from pass entry: $nix_github_token_entry"
+    credential_source="pass entry: $nix_github_token_entry"
+  elif [[ -n "$nix_github_token_reference" ]]; then
+    command -v op >/dev/null 2>&1 \
+      || fail '1Password CLI is unavailable for the GitHub API token'
+    token=$(op read "$nix_github_token_reference" 2>/dev/null) \
+      || fail 'could not read the GitHub API token from 1Password'
+    credential_source='1Password reference'
+  else
+    nix flake update "$@"
+    return
+  fi
+  token=${token%%$'\n'*}
+  [[ -n "$token" ]] || fail "empty GitHub API token from $credential_source"
+
+  nix_config=${NIX_CONFIG:-}
+  [[ -z "$nix_config" ]] || nix_config+=$'\n'
+  nix_config+="extra-access-tokens = github.com=$token"
+  NIX_CONFIG="$nix_config" nix flake update "$@"
+  status=$?
+  token=''
+  unset token nix_config
+  return "$status"
+}
+
 update_lock() {
   ((update_inputs)) || return 0
   local saved="$tmp_dir/flake.lock.before" had_lock=0
@@ -609,12 +648,7 @@ update_lock() {
     had_lock=1
   fi
   log 'Updating flake inputs'
-  if ((${#input_updates[@]})); then
-    update_command=(nix flake update "${input_updates[@]}")
-  else
-    update_command=(nix flake update)
-  fi
-  if "${update_command[@]}"; then
+  if run_flake_update "${input_updates[@]}"; then
     return 0
   fi
   if ((had_lock)); then cp "$saved" flake.lock; else rm -f flake.lock; fi
