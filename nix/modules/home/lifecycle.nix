@@ -10,10 +10,14 @@ let
   script = inlineShellLibrary ../../../bin/rebuild ../../../bin/lib/profile.sh;
   # An exported DOTFILES_COMMIT_MODEL still wins over the profile's choice.
   commitModelDefault = lib.optionalString (cfg.commitModel != null) ''
-    : "''${DOTFILES_COMMIT_MODEL:=${lib.escapeShellArg cfg.commitModel}}"
+    if [[ -z "''${DOTFILES_COMMIT_MODEL+x}" ]]; then
+      DOTFILES_COMMIT_MODEL=${lib.escapeShellArg cfg.commitModel}
+    fi
   '';
   githubTokenReferenceDefault = lib.optionalString (cfg.githubTokenReference != null) ''
-    : "''${DOTFILES_NIX_GITHUB_TOKEN_REFERENCE:=${lib.escapeShellArg cfg.githubTokenReference}}"
+    if [[ -z "''${DOTFILES_NIX_GITHUB_TOKEN_REFERENCE+x}" ]]; then
+      DOTFILES_NIX_GITHUB_TOKEN_REFERENCE=${lib.escapeShellArg cfg.githubTokenReference}
+    fi
   '';
   rebuild = pkgs.writeShellApplication {
     name = "rebuild";

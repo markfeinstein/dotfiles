@@ -324,9 +324,13 @@ let
             let
               inlineShellLibrary = import ./lib/inline-shell-library.nix { inherit lib; };
               script = pkgs.writeText "rebuild" (inlineShellLibrary ../bin/rebuild ../bin/lib/profile.sh);
+              rebuildPackage = lib.findFirst (
+                package: lib.getName package == "rebuild"
+              ) null homeConfigurations."${system}-personal".config.home.packages;
             in
+            assert rebuildPackage != null;
             pkgs.runCommand "rebuild-source-check" { nativeBuildInputs = [ pkgs.git ]; } ''
-              ${pkgs.stdenv.shell} ${./tests/rebuild-source.sh} ${script}
+              ${pkgs.stdenv.shell} ${./tests/rebuild-source.sh} ${script} ${lib.getExe rebuildPackage}
               touch "$out"
             '';
           pi-profile-options = import ./tests/pi-profile-options.nix {
