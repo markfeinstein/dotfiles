@@ -10,6 +10,8 @@ let
   personalTap = pkgs.runCommandLocal "homebrew-dotfiles-tap" { } ''
     cp -R ${../../../homebrew} "$out"
   '';
+  navigatorCask = "mark/dotfiles/navigator";
+  navigatorCaskToken = "navigator";
   orcaSlicerCask = "orcaslicer@nightly";
   orcaSlicerBaseCask = builtins.head (lib.splitString "@" orcaSlicerCask);
   commonCasks = [
@@ -24,6 +26,7 @@ let
     "libation"
     "solidcraft"
     "mark/dotfiles/mitcad"
+    navigatorCask
     "raspberry-pi-imager"
     {
       name = "1password";
@@ -73,12 +76,6 @@ in
         ++ lib.optionals cfg.applications.enable applicationCasks
         ++ lib.optionals cfg.printing.enable printingCasks
         ++ lib.optional config.dotfiles.openlogi.enable "openlogi";
-      # Navigator's 1.1.0 cask currently ships an app bundle reporting 1.0.9,
-      # so Homebrew otherwise treats it as outdated on every activation. It is
-      # self-updating, so pin the cask until its packaged version is corrected.
-      extraConfig = lib.optionalString cfg.applications.enable ''
-        cask "navigator", pin: true
-      '';
       masApps = {
         "1Password for Safari" = 1569813296;
       }
@@ -126,6 +123,7 @@ in
     system.activationScripts.preActivation.text = lib.mkMerge [
       (lib.mkIf cfg.applications.enable ''
         legacy_tap_path=${lib.escapeShellArg "${config.homebrew.prefix}/Library/Taps/mark/dotfiles"}
+        navigator_pin_path=${lib.escapeShellArg "${config.homebrew.prefix}/var/homebrew/pinned_casks/${navigatorCaskToken}"}
 
         if [ -L "$legacy_tap_path" ]; then
           rm "$legacy_tap_path"
@@ -134,6 +132,13 @@ in
         elif [ -e "$legacy_tap_path" ]; then
           echo >&2 "unexpected non-directory at $legacy_tap_path"
           exit 1
+        fi
+
+        if [ -L "$navigator_pin_path" ]; then
+          sudo \
+            --user=${lib.escapeShellArg config.homebrew.user} \
+            --set-home \
+            ${config.homebrew.prefix}/bin/brew unpin --cask ${lib.escapeShellArg navigatorCaskToken}
         fi
       '')
       (lib.mkIf cfg.printing.enable ''
