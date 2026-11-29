@@ -24,10 +24,6 @@ let
     "libation"
     "solidcraft"
     "mark/dotfiles/mitcad"
-    {
-      name = "navigator";
-      greedy = true;
-    }
     "raspberry-pi-imager"
     {
       name = "1password";
@@ -77,6 +73,12 @@ in
         ++ lib.optionals cfg.applications.enable applicationCasks
         ++ lib.optionals cfg.printing.enable printingCasks
         ++ lib.optional config.dotfiles.openlogi.enable "openlogi";
+      # Navigator's 1.1.0 cask currently ships an app bundle reporting 1.0.9,
+      # so Homebrew otherwise treats it as outdated on every activation. It is
+      # self-updating, so pin the cask until its packaged version is corrected.
+      extraConfig = lib.optionalString cfg.applications.enable ''
+        cask "navigator", pin: true
+      '';
       masApps = {
         "1Password for Safari" = 1569813296;
       }
