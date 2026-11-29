@@ -6,6 +6,7 @@
 set -euo pipefail
 
 rebuild=$1
+generated_rebuild=${2:-}
 root=$(cd "$(mktemp -d)" && pwd -P)
 export HOME="$root/home"
 mkdir -p "$HOME" "$root/bin"
@@ -51,6 +52,34 @@ expect() {
     exit 1
   }
   printf 'ok %s\n' "$label"
+}
+
+test_generated_github_reference() {
+  local assignment actual expected='op://Homelab/GitHub Personal Access Token/credential'
+  [[ -x "$generated_rebuild" ]] || {
+    printf 'FAIL generated GitHub reference: missing rebuild executable\n' >&2
+    exit 1
+  }
+  assignment=$(awk '
+    /^if \[\[ -z "\$\{DOTFILES_NIX_GITHUB_TOKEN_REFERENCE\+x\}" \]\]; then$/,/^fi$/
+  ' "$generated_rebuild")
+  [[ -n "$assignment" ]] || {
+    printf 'FAIL generated GitHub reference: default assignment not found\n' >&2
+    exit 1
+  }
+  actual=$(env -u DOTFILES_NIX_GITHUB_TOKEN_REFERENCE "$BASH" -c \
+    "$assignment"$'\n''printf "%s" "$DOTFILES_NIX_GITHUB_TOKEN_REFERENCE"')
+  [[ "$actual" == "$expected" ]] || {
+    printf 'FAIL generated GitHub reference: expected <%s>, got <%s>\n' "$expected" "$actual" >&2
+    exit 1
+  }
+  actual=$(DOTFILES_NIX_GITHUB_TOKEN_REFERENCE='' "$BASH" -c \
+    "$assignment"$'\n''printf "%s" "$DOTFILES_NIX_GITHUB_TOKEN_REFERENCE"')
+  [[ -z "$actual" ]] || {
+    printf 'FAIL generated GitHub reference: explicit empty override was replaced\n' >&2
+    exit 1
+  }
+  printf 'ok generated GitHub reference preserves quoting and overrides\n'
 }
 
 test_lockfile_commit_subject() {
@@ -191,6 +220,7 @@ test_missing_github_token_falls_back() {
   printf 'ok missing GitHub token keeps unauthenticated update behavior\n'
 }
 
+test_generated_github_reference
 test_lockfile_commit_subject
 test_github_token_injection
 test_onepassword_github_token_fallback
