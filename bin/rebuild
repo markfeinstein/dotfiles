@@ -620,7 +620,7 @@ run_flake_update() {
   elif [[ -n "$nix_github_token_reference" ]]; then
     command -v op >/dev/null 2>&1 \
       || fail '1Password CLI is unavailable for the GitHub API token'
-    token=$(op read "$nix_github_token_reference" 2>/dev/null) \
+    token=$(OP_BIOMETRIC_UNLOCK_ENABLED=true op read "$nix_github_token_reference" 2>/dev/null) \
       || fail 'could not read the GitHub API token from 1Password'
     credential_source='1Password reference'
   else
