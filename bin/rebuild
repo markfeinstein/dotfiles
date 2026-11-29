@@ -692,11 +692,10 @@ commit_index() {
 }
 
 check_index_safety
-log 'Reviewing sources before Nix reads them'
+log 'Reviewing source changes'
 stage_changes
 check_sensitive_names
 review_index 'Initial review'
-scan_index
 format_nix
 stage_changes
 update_lock

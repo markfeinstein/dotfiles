@@ -220,11 +220,26 @@ test_missing_github_token_falls_back() {
   printf 'ok missing GitHub token keeps unauthenticated update behavior\n'
 }
 
+test_single_final_secret_scan() {
+  local scan_count update_line scan_line build_line
+  scan_count=$(grep -c '^scan_index$' "$rebuild")
+  update_line=$(grep -n '^update_lock$' "$rebuild" | cut -d: -f1)
+  scan_line=$(grep -n '^scan_index$' "$rebuild" | cut -d: -f1)
+  build_line=$(grep -n '^build_configuration$' "$rebuild" | cut -d: -f1)
+
+  [[ "$scan_count" == 1 && "$update_line" -lt "$scan_line" && "$scan_line" -lt "$build_line" ]] || {
+    printf 'FAIL secret scan ordering: expected one scan after update and before build\n' >&2
+    exit 1
+  }
+  printf 'ok staged secrets are scanned once after generated changes\n'
+}
+
 test_generated_github_reference
 test_lockfile_commit_subject
 test_github_token_injection
 test_onepassword_github_token_fallback
 test_missing_github_token_falls_back
+test_single_final_secret_scan
 
 expect 'no persisted source uses the default' 'github:markfeinstein/dotfiles/main remote'
 
