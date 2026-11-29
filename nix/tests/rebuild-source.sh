@@ -140,6 +140,7 @@ test_onepassword_github_token_fallback() {
     fail() { printf 'FAIL 1Password GitHub token: %s\n' "$*" >&2; exit 1; }
     op() {
       printf '%s\n' "$*" >"$marker.op-args"
+      printf '%s\n' "${OP_BIOMETRIC_UNLOCK_ENABLED:-}" >"$marker.op-biometric"
       printf 'EXAMPLE_OP_TOKEN\n'
     }
     nix() {
@@ -152,6 +153,7 @@ test_onepassword_github_token_fallback() {
   args=$(<"$marker.args")
   config=$(<"$marker.config")
   [[ "$(<"$marker.op-args")" == 'read op://Private/Nix GitHub API token/password' \
+    && "$(<"$marker.op-biometric")" == true \
     && "$args" == 'flake update' \
     && "$args" != *EXAMPLE_OP_TOKEN* \
     && "$config" == *'extra-access-tokens = github.com=EXAMPLE_OP_TOKEN'* ]] || {
