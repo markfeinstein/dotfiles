@@ -10,8 +10,8 @@ let
   workServerText = configText work "opencode.json";
   personalCliText = configText personal "cli.json";
   workCliText = configText work "cli.json";
-  personalServer = builtins.fromJSON personalServerText;
-  workServer = builtins.fromJSON workServerText;
+  personalServer = builtins.fromJSON (builtins.unsafeDiscardStringContext personalServerText);
+  workServer = builtins.fromJSON (builtins.unsafeDiscardStringContext workServerText);
   rexText = personal.config.home.file."dev/dotfiles/opencode.json".text;
   rex = builtins.fromJSON rexText;
   solidcraftText =
@@ -32,6 +32,8 @@ let
 in
 assert personalServer."$schema" == "https://opencode.ai/config.json";
 assert personalServer.model == "openai/gpt-6.1-terra";
+assert personalServer.plugins == [ "${../../opencode/rex-questions}" ];
+assert workServer.plugins == personalServer.plugins;
 assert personalServer.default_agent == "plan";
 assert personalServer.update == "disable";
 assert personalServer.agents.build.model == "openai/gpt-6.1-terra#xhigh";
