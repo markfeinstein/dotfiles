@@ -100,6 +100,7 @@ let
 
   serverConfig = {
     "$schema" = "https://opencode.ai/config.json";
+    plugins = [ "${../../../opencode/rex-questions}" ];
     model = "openai/gpt-6.1-terra";
     default_agent = "plan";
     update = "disable";

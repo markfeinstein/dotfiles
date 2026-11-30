@@ -345,6 +345,16 @@ choices, and `timeout=` (seconds, 300 by default). The JSON result has
 `unsupported`, or `failed`) and, when answered, `answer`. Never put secrets in
 the question.
 
+When an OpenCode TUI runs in Rex, supported OpenCode `question` forms also
+appear in the native picker on eligible connected apps. The first answer
+returns to the same OpenCode request; permission prompts remain in OpenCode.
+Multiple-choice questions can combine selected options and typed text, using a
+second picker for the typed text. Dismissing a picker cancels the question;
+timeouts, unavailable Rex clients and unsupported forms leave the original
+OpenCode form available rather than retrying automatically. The bridge handles
+new questions while a Rex TUI is connected; it does not replay questions that
+were already pending when it started.
+
 <kbd>Ctrl</kbd>+<kbd>Space</kbd> then <kbd>W</kbd> lists every worktree that
 `git-project` knows under `~/dev`, with the current project first. Choosing one
 goes to a tab already in that worktree (plain tabs before agent tabs) or opens a
