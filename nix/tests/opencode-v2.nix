@@ -32,8 +32,8 @@ let
 in
 assert personalServer."$schema" == "https://opencode.ai/config.json";
 assert personalServer.model == "openai/gpt-6.1-terra";
-assert personalServer.plugins == [ "${../../opencode/rex-questions}" ];
-assert workServer.plugins == personalServer.plugins;
+assert !(personalServer ? plugins);
+assert !(workServer ? plugins);
 assert personalServer.default_agent == "plan";
 assert personalServer.update == "disable";
 assert personalServer.agents.build.model == "openai/gpt-6.1-terra#xhigh";
