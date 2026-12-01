@@ -8,6 +8,7 @@
   neovim-nightly-overlay,
   rex-picker,
   yabai,
+  pi-subagents,
   ...
 }:
 let
@@ -34,10 +35,17 @@ let
   yabaiOverlay = final: _prev: {
     yabai = yabai.packages.${final.stdenv.hostPlatform.system}.default;
   };
+  piSubagentsOverlay = final: _prev: {
+    pi-subagents = final.callPackage ./packages/pi-subagents.nix {
+      src = pi-subagents;
+      rev = pi-subagents.rev or "unknown";
+    };
+  };
   overlay = lib.composeManyExtensions [
     neovim-nightly-overlay.overlays.default
     rexPickerOverlay
     yabaiOverlay
+    piSubagentsOverlay
     packageOverlay
   ];
   nixpkgsConfig.allowUnfreePredicate =
@@ -331,6 +339,7 @@ let
             assert rebuildPackage != null;
             pkgs.runCommand "rebuild-source-check" { nativeBuildInputs = [ pkgs.git ]; } ''
               ${pkgs.stdenv.shell} ${./tests/rebuild-source.sh} ${script} ${lib.getExe rebuildPackage}
+              ${pkgs.stdenv.shell} ${./tests/rebuild-release-inputs.sh} ${script}
               touch "$out"
             '';
           pi-profile-options = import ./tests/pi-profile-options.nix {

@@ -87,7 +87,7 @@ its exact target; never blindly replay it.
 Managed local Rex restoration requires the patched package described in the
 adoption documentation, the same owning coordinator/workspace, a saved native
 session and acknowledged contract, and proof the old Pi writer is gone. The
-pinned 0.89.0 baseline alone does not provide this restoration. Keep the native
+published npm package alone does not provide this restoration. Keep the native
 transcript authoritative; terminal text and bridge summaries are not a session.
 Coordinator/server restart recovery and cross-parent adoption are not assumed.
 

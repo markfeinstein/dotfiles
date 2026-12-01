@@ -201,8 +201,9 @@ in
 
     subagentPackageSpec = lib.mkOption {
       type = lib.types.nonEmptyStr;
-      default = "npm:pi-subagents@0.89.0";
-      description = "Single pi-subagents package source; override with a patched local package instead of adding another copy";
+      default = toString pkgs.pi-subagents;
+      defaultText = lib.literalExpression "toString pkgs.pi-subagents";
+      description = "Single pi-subagents package source. The default builds the newest upstream release tag with nix/patches/pi-subagents applied; override it instead of adding another copy";
     };
 
     subagentConfig = lib.mkOption {
