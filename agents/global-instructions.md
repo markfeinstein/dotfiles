@@ -19,6 +19,11 @@
 - In multi-ticket or multi-session work, start each update by naming the
   current target.
 
+## Task Tracking
+
+- Mark each finished todo as its own completed item; never merge finished items
+  into a summary. After each todo update, say in one line what changed.
+
 ## Writing as the User
 
 - Before drafting text that will be posted under the user's name (Jira, PR
