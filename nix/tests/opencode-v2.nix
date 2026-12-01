@@ -36,12 +36,12 @@ let
   sharedInstructions = builtins.readFile ../../agents/global-instructions.md;
 in
 assert personalServer."$schema" == "https://opencode.ai/config.json";
-assert personalServer.model == "openai/gpt-6.1-terra";
+assert personalServer.model == "openai/gpt-6.1-sol";
 assert !(personalServer ? plugins);
 assert !(workServer ? plugins);
 assert personalServer.default_agent == "plan";
 assert personalServer.update == "disable";
-assert personalServer.agents.build.model == "openai/gpt-6.1-terra#xhigh";
+assert personalServer.agents.build.model == "openai/gpt-6.1-sol#xhigh";
 assert personalServer.agents.title.model == "openai/gpt-6-luna#low";
 assert personalServer.compaction.keep.tokens == 24000;
 assert personalServer.compaction.buffer == "20%";
