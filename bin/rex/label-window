@@ -5,7 +5,8 @@ if [[ $# -ne 1 ]]; then
   echo "usage: rex-label-window WORKING_DIRECTORY" >&2
   exit 64
 fi
-if [[ -z ${REX_SESSION:-} || -z ${REX_BLOCK:-} ]]; then
+# Rex now sets only REX_BLOCK; a pane ID also names the session holding it.
+if [[ -z ${REX_BLOCK:-} ]]; then
   exit 0
 fi
 
@@ -18,9 +19,12 @@ state_home=${XDG_STATE_HOME:-"$HOME/.local/state"}
 state_dir="$state_home/rex"
 state_file="$state_dir/window-labels.tsv"
 
-block_json=$("$rex_bin" block inspect -s "$REX_SESSION" "$REX_BLOCK" --json) || exit 0
+block_json=$("$rex_bin" block inspect -s "${REX_SESSION:-$REX_BLOCK}" "$REX_BLOCK" --json) || exit 0
+session=$(printf '%s' "$block_json" | jq -r '.session_id // empty') || exit 0
+session=${session:-${REX_SESSION:-}}
+[[ -n $session ]] || exit 0
 window_id=$(printf '%s' "$block_json" | jq -er '.block.window_id // empty') || exit 0
-session_json=$("$rex_bin" session inspect "$REX_SESSION" --json) || exit 0
+session_json=$("$rex_bin" session inspect "$session" --json) || exit 0
 current_label=$(
   printf '%s' "$session_json" |
     jq -er --arg window "$window_id" '.windows[] | select(.window_id == $window) | .label // empty'
@@ -30,7 +34,7 @@ previous=
 run_suffix=
 if [[ -f $state_file ]]; then
   IFS=$'\t' read -r previous run_suffix < <(
-    awk -F '\t' -v session="$REX_SESSION" -v window="$window_id" '
+    awk -F '\t' -v session="$session" -v window="$window_id" '
       $1 == session && $2 == window { value = $3; suffix = $4 }
       END { print value "\t" suffix }
     ' "$state_file"
@@ -89,15 +93,15 @@ max_base_length=$((128 - ${#suffix}))
 label="${label:0:max_base_length}$suffix"
 [[ $label != "$current_label" ]] || exit 0
 
-"$rex_bin" window rename -s "$REX_SESSION" "$window_id" "$label" >/dev/null || exit 0
+"$rex_bin" window rename -s "$session" "$window_id" "$label" >/dev/null || exit 0
 
 mkdir -p "$state_dir"
 tmp=$(mktemp "$state_file.XXXXXX")
 chmod 0600 "$tmp"
 if [[ -f $state_file ]]; then
-  awk -F '\t' -v session="$REX_SESSION" -v window="$window_id" '
+  awk -F '\t' -v session="$session" -v window="$window_id" '
     !($1 == session && $2 == window)
   ' "$state_file" >"$tmp"
 fi
-printf '%s\t%s\t%s\t%s\n' "$REX_SESSION" "$window_id" "$label" "$run_suffix" >>"$tmp"
+printf '%s\t%s\t%s\t%s\n' "$session" "$window_id" "$label" "$run_suffix" >>"$tmp"
 mv "$tmp" "$state_file"

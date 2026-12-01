@@ -98,8 +98,10 @@ export function registerWorkerMute(
   options: WorkerMuteOptions = {},
 ): Promise<void> | undefined {
   const env = options.env ?? process.env;
-  const session = env.REX_SESSION;
+  // Rex now sets only REX_BLOCK, and a pane ID also names the session holding
+  // it, so the block stands in for the session in `-s`.
   const block = env.REX_BLOCK;
+  const session = env.REX_SESSION || block;
   if (!session || !block) return undefined;
   const run: RexRunner =
     options.run ??
