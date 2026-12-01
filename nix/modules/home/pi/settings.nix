@@ -20,7 +20,7 @@ let
 in
 {
   defaultProvider = "github-copilot";
-  defaultModel = "gpt-5.6-sol";
+  defaultModel = "gpt-6.2-sol";
   defaultThinkingLevel = "high";
   externalEditor = "nvim";
   hideThinkingBlock = true;
@@ -36,8 +36,11 @@ in
   defaultTools = [ "+codemode" ];
   npmCommand = [ "${pkgs.nodejs}/bin/npm" ];
 
+  # OpenAI's model guide: GPT-6.2 Sol for coding and most other work, GPT-6
+  # Luna for small repeatable tasks, GPT-6.1 Terra for charts and screenshots.
+  # Each role keeps its provider and thinking level.
   subagents = {
-    defaultModel = "github-copilot/gpt-6.1-terra";
+    defaultModel = "github-copilot/gpt-6.2-sol";
     defaultThinking = "medium";
     projectRootResolution = "git-root";
     agentOverrides = {
@@ -53,35 +56,36 @@ in
       };
       researcher = {
         machine = "local";
-        model = "openai-codex/gpt-6-luna";
+        model = "openai-codex/gpt-6.2-sol";
         thinking = "medium";
       };
       "evidence-auditor" = {
         machine = "local";
-        model = "openai-codex/gpt-6.1-sol";
+        model = "openai-codex/gpt-6.2-sol";
         thinking = "high";
       };
       worker = {
         machine = "local";
-        model = "github-copilot/gpt-6.1-terra";
+        model = "github-copilot/gpt-6.2-sol";
         thinking = "high";
         inheritGlobalContext = true;
         skills = [ "repository-workflow" ];
       };
       reviewer = {
         machine = "local";
-        model = "openai-codex/gpt-6.1-sol";
+        model = "openai-codex/gpt-6.2-sol";
         thinking = "high";
       };
       oracle = {
         machine = "local";
-        model = "github-copilot/gpt-5.6-sol";
+        model = "github-copilot/gpt-6.2-sol";
         thinking = "xhigh";
       };
     };
   };
 
-  compaction.modelOverrides."github-copilot/gpt-5.6-sol".reserveTokens = 450000;
+  # Compact at 600K of the default model's 1.05M window.
+  compaction.modelOverrides."github-copilot/gpt-6.2-sol".reserveTokens = 450000;
 
   branchSummary.skipPrompt = true;
 
