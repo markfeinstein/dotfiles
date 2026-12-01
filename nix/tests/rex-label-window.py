@@ -16,9 +16,11 @@ args = sys.argv[1:]
 state = json.loads((root / "mock.json").read_text())
 if pathlib.Path(sys.argv[0]).name == "rex":
     session, block, window = "fixture-session", "fixture-block", os.environ["FIXTURE_WINDOW"]
-    if args == ["block", "inspect", "-s", session, block, "--json"]:
+    if args in (["block", "inspect", "-s", session, block, "--json"],
+                ["block", "inspect", "-s", block, block, "--json"]):
         if state.get("unavailable"): sys.exit(4)
-        print(json.dumps({"block": {"window_id": window}}))
+        reported = {"session_id": session} if state.get("report_session") else {}
+        print(json.dumps({"block": {"window_id": window}, **reported}))
     elif args == ["session", "inspect", session, "--json"]:
         print(json.dumps({"windows": [{"window_id": window, "label": state["label"]}]}))
     elif args[:5] == ["window", "rename", "-s", session, window] and len(args) == 6:
@@ -125,8 +127,20 @@ class RexLabels(unittest.TestCase):
         self.set_state(label="subagent-a1b2c3d4", nonrepo=True)
         self.assertEqual(self.run_label(), "Agent · workspace · a1b2c3d4")
 
+    def test_block_only_resolves_session_from_rex(self):
+        self.env.pop("REX_SESSION")
+        self.set_state(report_session=True)
+        self.assertEqual(self.run_label(), "project · feature")
+        self.assertEqual(self.state_file().read_text().split("\t")[0], "fixture-session")
+
+    def test_block_only_without_reported_session_never_renames(self):
+        self.env.pop("REX_SESSION")
+        self.run_label()
+        self.assertEqual(self.renames(), [])
+
     def test_outside_rex_is_noop(self):
         self.env.pop("REX_SESSION")
+        self.env.pop("REX_BLOCK")
         self.assertEqual(self.run_label(), "Window deadbeef")
         self.assertEqual(self.renames(), [])
 
