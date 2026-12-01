@@ -273,6 +273,7 @@ in
     ];
 
     home.file = {
+      ".config/opencode/AGENTS.md".source = ../../../agents/global-instructions.md;
       ".config/opencode/skills/opencode/SKILL.md".source =
         ../../../agents/opencode/skills/opencode/SKILL.md;
       ".config/opencode/skills/skill-creator/SKILL.md".source =

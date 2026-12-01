@@ -31,6 +31,9 @@ let
   solidcraftFile = pkgs.writeText "opencode-solidcraft.json" solidcraftText;
   opencodeSkill = builtins.readFile ../../agents/opencode/skills/opencode/SKILL.md;
   skillCreator = builtins.readFile ../../agents/opencode/skills/skill-creator/SKILL.md;
+  instructionsText =
+    home: builtins.readFile home.config.home.file.".config/opencode/AGENTS.md".source;
+  sharedInstructions = builtins.readFile ../../agents/global-instructions.md;
 in
 assert personalServer."$schema" == "https://opencode.ai/config.json";
 assert personalServer.model == "openai/gpt-6.1-terra";
@@ -59,6 +62,8 @@ assert (
 );
 assert !(work.config.home.file ? "dev/dotfiles/opencode.json");
 assert !(work.config.home.file ? "Documents/3D Models/opencode.json");
+assert instructionsText personal == sharedInstructions;
+assert instructionsText work == sharedInstructions;
 assert builtins.hasAttr ".config/opencode/skills/opencode/SKILL.md" personal.config.home.file;
 assert builtins.hasAttr ".config/opencode/skills/opencode/SKILL.md" work.config.home.file;
 assert builtins.hasAttr ".config/opencode/skills/skill-creator/SKILL.md" personal.config.home.file;
