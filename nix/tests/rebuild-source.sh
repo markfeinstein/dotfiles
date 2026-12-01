@@ -94,7 +94,7 @@ test_lockfile_commit_subject() {
 
   (
     cd "$repo"
-    eval "$(awk '/^commit_index\(\) \{/,/^\}/' "$rebuild")"
+    eval "$(awk '/^(commit_index|release_bump_only)\(\) \{/,/^\}/' "$rebuild")"
     manual_message=''
     commit_model=''
     tmp_dir="$root/commit-tmp"
@@ -116,6 +116,53 @@ test_lockfile_commit_subject() {
     exit 1
   }
   printf 'ok lockfile-only commit skips Pi\n'
+}
+
+# A flake.nix change that only moves a `# rebuild: latest-release` url is an
+# input update; any other flake.nix change still needs a reviewed subject.
+test_release_bump_commit_subject() {
+  local repo="$root/release-bump" marker="$root/release-pi-called" subject
+  mkdir -p "$repo" "$root/release-tmp"
+  git -C "$repo" init -q
+  git -C "$repo" config user.name Test
+  git -C "$repo" config user.email test@example.com
+  git -C "$repo" config commit.gpgsign false
+  printf '{\n  inputs.tool = {\n    url = "github:acme/tool/v1.0.0"; # rebuild: latest-release\n  };\n}\n' >"$repo/flake.nix"
+  printf '{}\n' >"$repo/flake.lock"
+  git -C "$repo" add flake.nix flake.lock
+  git -C "$repo" commit -qm init
+
+  run_commit() (
+    cd "$repo"
+    eval "$(awk '/^(commit_index|release_bump_only)\(\) \{/,/^\}/' "$rebuild")"
+    manual_message=''
+    commit_model=''
+    tmp_dir="$root/release-tmp"
+    fallback_message=0
+    committed=no
+    fail() { printf 'stopped: %s\n' "$*" >&2; exit 1; }
+    confirm() { touch "$marker"; return 1; }
+    pi() { touch "$marker"; return 1; }
+    commit_index
+  )
+
+  sed -i.bak 's#v1.0.0#v1.1.0#' "$repo/flake.nix" && rm -f "$repo/flake.nix.bak"
+  printf '{"v":2}\n' >"$repo/flake.lock"
+  git -C "$repo" add flake.nix flake.lock
+  run_commit
+  subject=$(git -C "$repo" log -1 --format=%s)
+  [[ "$subject" == 'chore(flake): update inputs' && ! -e "$marker" ]] || {
+    printf 'FAIL release bump commit: subject "%s" or Pi was called\n' "$subject" >&2
+    exit 1
+  }
+
+  printf '# note\n' >>"$repo/flake.nix"
+  git -C "$repo" add flake.nix
+  if run_commit 2>/dev/null || [[ ! -e "$marker" ]]; then
+    printf 'FAIL release bump commit: other flake.nix edits skipped review\n' >&2
+    exit 1
+  fi
+  printf 'ok release-tag bump commit skips Pi; other flake.nix edits do not\n'
 }
 
 test_github_token_injection() {
@@ -236,6 +283,7 @@ test_single_final_secret_scan() {
 
 test_generated_github_reference
 test_lockfile_commit_subject
+test_release_bump_commit_subject
 test_github_token_injection
 test_onepassword_github_token_fallback
 test_missing_github_token_falls_back
