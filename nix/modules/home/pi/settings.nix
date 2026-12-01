@@ -20,6 +20,8 @@ let
 in
 {
   defaultProvider = "github-copilot";
+  # Neovim's CodeCompanion chat uses the same Copilot model
+  # (nvim/plugin/codecompanion.lua).
   defaultModel = "gpt-6.2-sol";
   defaultThinkingLevel = "high";
   externalEditor = "nvim";
