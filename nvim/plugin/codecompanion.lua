@@ -372,9 +372,10 @@ local function ensure_codecompanion(trigger)
 	local opts = {
 		interactions = {
 			chat = {
+				-- Pi's Copilot default model (nix/modules/home/pi/settings.nix).
 				adapter = {
 					name = "copilot",
-					model = "gpt-5.6-sol",
+					model = "gpt-6.2-sol",
 				},
 				keymaps = {
 					-- Deep-merged over CodeCompanion's defaults, which already supply the
