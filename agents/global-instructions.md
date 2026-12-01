@@ -88,8 +88,9 @@
   disjoint work when parallelism or context isolation materially helps; it is
   not authorization for new side effects or broader task scope. Explicit
   task-specific limits still win. Managed children must not delegate further.
-- Before delegating or supervising multiple workstreams, load
-  `coordinator-workflow` and the relevant orchestration skill. Keep one writer
+- Before delegating or supervising multiple workstreams in Pi, load
+  `coordinator-workflow` and the relevant orchestration skill. In other harnesses,
+  follow their own delegation rules instead. Keep one writer
   per checkout and at most three active managed workers across runs by policy;
   the coordinator retains integration and final-verification ownership. All
   credential, MCP approval, remote, activation, and cleanup gates still apply.

@@ -272,13 +272,18 @@ in
       }
     ];
 
-    home.file =
-      lib.optionalAttrs (config.profile.name == "personal") {
-        "dev/dotfiles/opencode.json".text = builtins.toJSON rexConfig;
-      }
-      // lib.optionalAttrs cfg.solidcraft.enable {
-        "Documents/3D Models/opencode.json".text = builtins.toJSON solidcraftConfig;
-      };
+    home.file = {
+      ".config/opencode/skills/opencode/SKILL.md".source =
+        ../../../agents/opencode/skills/opencode/SKILL.md;
+      ".config/opencode/skills/skill-creator/SKILL.md".source =
+        ../../../agents/opencode/skills/skill-creator/SKILL.md;
+    }
+    // lib.optionalAttrs (config.profile.name == "personal") {
+      "dev/dotfiles/opencode.json".text = builtins.toJSON rexConfig;
+    }
+    // lib.optionalAttrs cfg.solidcraft.enable {
+      "Documents/3D Models/opencode.json".text = builtins.toJSON solidcraftConfig;
+    };
 
     xdg.configFile = {
       "opencode/opencode.json" = {
