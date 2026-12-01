@@ -60,7 +60,7 @@ let
     powerlinePackageSource
     "npm:@aliou/pi-guardrails"
     (toString (pkgs.callPackage ../../packages/rpiv-ask-user-question.nix { }))
-    "npm:@juicesharp/rpiv-todo"
+    (toString (pkgs.callPackage ../../packages/rpiv-todo.nix { }))
     "git:github.com/earendil-works/pi-claude-code"
     "npm:pi-intercom"
     "npm:pi-sessions"
