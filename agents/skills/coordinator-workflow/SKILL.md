@@ -1,9 +1,13 @@
 ---
 name: coordinator-workflow
-description: Coordinates bounded Pi workers in visible Rex tabs with owned worktrees, event-driven supervision, checkpoints, and evidence-based acceptance. Use when the primary session delegates or supervises multiple workstreams, not for a small direct task or an assigned child task.
+description: Coordinates bounded Pi workers in visible Rex tabs with owned worktrees, event-driven supervision, checkpoints, and evidence-based acceptance. Use only when a primary Pi session delegates or supervises multiple workstreams, not for other harnesses, a small direct task, or an assigned child task.
 ---
 
 # Coordinator Workflow
+
+This workflow is specific to Pi and pi-subagents. In another harness, stop and
+use that harness's delegation rules and tools instead; this skill does not
+authorize launching Pi or Rex as a substitute.
 
 The primary interactive Pi session is the coordinator, not a dispatcher-only
 manager. Keep synthesis, small changes, ambiguous decisions, recovery, and final

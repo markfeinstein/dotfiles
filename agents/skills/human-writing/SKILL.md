@@ -6,16 +6,19 @@ description: Writes or revises text posted under the user's name (Jira comments,
 # Human Writing
 
 Draft text the user will post as themselves so it sounds like a person, not a
-report. Apply these rules when writing new text and when revising a draft.
+report. Apply these defaults when writing new text and revising a draft; the
+user's requested format, the recipient's needs, and technical accuracy win.
 
 ## Shape
 
-- Write 1-4 short prose paragraphs. No headings, bold, bullets, or colon
-  lead-ins. Turn any list or "sentence: list" into sentences.
+- Usually write 1-4 short prose paragraphs. Prefer sentences to headings,
+  bullets, and colon lead-ins when they keep the message clear; use a list or
+  required template when it helps the reader act.
 - Open with the point: "Thanks X," or "Looked into Y." Drop label-style openers
   such as "Following up on X:" or "Recording ... for item 2." and start with a
   plain topic sentence instead.
-- End with one direct question or next step. No sign-off.
+- End with a direct question or next step when one is needed; a completed
+  update can end with its result. No sign-off unless requested.
 
 ## Words
 
@@ -30,8 +33,9 @@ report. Apply these rules when writing new text and when revising a draft.
 
 ## Formatting
 
-- No backticks. Drop inline code, raw IDs, config keys, commands, and citation
-  parentheticals the reader will not act on.
+- Drop inline code, raw IDs, config keys, commands, and citations the reader
+  will not use. Preserve exact identifiers, commands, and code formatting when
+  they are needed for clarity, action, or accuracy.
 - Spell out shorthand: "about" not "~", "2-3 hours" not an en-dash range,
   "12/31" not an ISO date, words not ALL_CAPS codes, "->" not an arrow glyph.
 - No em dashes.

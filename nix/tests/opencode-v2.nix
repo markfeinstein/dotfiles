@@ -29,6 +29,8 @@ let
   cliFile = pkgs.writeText "opencode-cli.json" personalCliText;
   rexFile = pkgs.writeText "opencode-rex.json" rexText;
   solidcraftFile = pkgs.writeText "opencode-solidcraft.json" solidcraftText;
+  opencodeSkill = builtins.readFile ../../agents/opencode/skills/opencode/SKILL.md;
+  skillCreator = builtins.readFile ../../agents/opencode/skills/skill-creator/SKILL.md;
 in
 assert personalServer."$schema" == "https://opencode.ai/config.json";
 assert personalServer.model == "openai/gpt-6.1-terra";
@@ -57,6 +59,14 @@ assert (
 );
 assert !(work.config.home.file ? "dev/dotfiles/opencode.json");
 assert !(work.config.home.file ? "Documents/3D Models/opencode.json");
+assert builtins.hasAttr ".config/opencode/skills/opencode/SKILL.md" personal.config.home.file;
+assert builtins.hasAttr ".config/opencode/skills/opencode/SKILL.md" work.config.home.file;
+assert builtins.hasAttr ".config/opencode/skills/skill-creator/SKILL.md" personal.config.home.file;
+assert builtins.hasAttr ".config/opencode/skills/skill-creator/SKILL.md" work.config.home.file;
+assert lib.hasInfix "V2 documentation at <https://opencode.ai/docs/> is authoritative"
+  opencodeSkill;
+assert lib.hasInfix "opencode/autoinvoke: false" skillCreator;
+assert lib.hasInfix "agent-skill-engineering" skillCreator;
 assert asksFor "git push *";
 assert asksFor "rm *";
 assert asksFor "sudo *";
