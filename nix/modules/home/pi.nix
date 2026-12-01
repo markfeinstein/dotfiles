@@ -82,29 +82,6 @@ let
     pkgs.yt-dlp
   ];
   piExtraPackages = commonExtraPackages ++ cfg.extraPackages;
-
-  # Rex now exports only REX_BLOCK. A pane's ID also names the session that
-  # holds it, but pi-subagents places workers with REX_SESSION and checks that
-  # `rex session inspect` reports that exact ID, so a block ID does not
-  # substitute. Resolve the session ID once at startup. A tab moved to another
-  # session while Pi runs keeps the old ID until Pi restarts.
-  rexSessionFromBlock = ''
-    if [ -z "''${REX_SESSION:-}" ] && [ -n "''${REX_BLOCK:-}" ]; then
-      rex_session=$(${pkgs.coreutils}/bin/timeout 3 "''${REX_BIN_DIR:+$REX_BIN_DIR/}rex" --autostart=false block inspect "$REX_BLOCK" --json 2>/dev/null | ${lib.getExe pkgs.jq} -er '.session_id // empty' 2>/dev/null) || rex_session=
-      if [ -n "$rex_session" ]; then export REX_SESSION="$rex_session"; fi
-      unset rex_session
-    fi
-  '';
-  piPackage = pkgs.symlinkJoin {
-    inherit (pkgs.pi-coding-agent) meta;
-    name = "pi-coding-agent-${lib.getVersion pkgs.pi-coding-agent}";
-    paths = [ pkgs.pi-coding-agent ];
-    preferLocalBuild = true;
-    nativeBuildInputs = [ pkgs.makeWrapper ];
-    postBuild = ''
-      wrapProgram $out/bin/pi --run ${lib.escapeShellArg rexSessionFromBlock}
-    '';
-  };
   piAcpPackage = pkgs.callPackage ../../packages/pi-acp.nix { };
   piAcpSolidcraft = pkgs.writeShellApplication {
     name = "pi-acp-solidcraft";
@@ -341,7 +318,7 @@ in
 
     programs.pi-coding-agent = {
       enable = true;
-      package = piPackage;
+      package = pkgs.pi-coding-agent;
       extraPackages = piExtraPackages;
       mutableSettings = false;
       settings = piSettings;
