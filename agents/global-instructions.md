@@ -24,6 +24,13 @@
 - Mark each finished todo as its own completed item; never merge finished items
   into a summary. After each todo update, say in one line what changed.
 
+## Daily Notes
+
+- When adding a daily-note Log entry, insert it in time order using the source
+  event time when available, otherwise the session time. When
+  `~/.agents/skills/daily-note/SKILL.md` applies to the target vault, follow its
+  `references/format.md` Log rules.
+
 ## Writing as the User
 
 - Before drafting text that will be posted under the user's name (Jira, PR
