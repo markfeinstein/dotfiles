@@ -67,7 +67,7 @@ Selection:
 
 Workflow:
   --dry-run                Preview switch or update without changing files
-  --no-update              Keep the existing flake.lock
+  --no-update              Keep the existing flake.lock (and release-tag inputs)
   --offline-fallback       Continue with the previous lock after update failure
   --no-commit              Leave validated changes staged and do not commit
   --stage-all              Stage every nonignored repository path
@@ -90,6 +90,10 @@ Remote source precedence:
   DOTFILES_WORK_FLAKE, then the selected profile's persisted source,
   then github:markfeinstein/dotfiles/main. A persisted local checkout is
   used in local mode unless a flag or variable selects another source.
+
+Inputs:
+  A GitHub input whose url line ends with `# rebuild: latest-release` moves to
+  the newest vX.Y.Z tag of its repository before the lock is updated.
 
 Environment:
   DOTFILES_PROFILE, DOTFILES_PROFILE_FILE, DOTFILES_SOURCE_DIR, DOTFILES_HOST,
@@ -640,17 +644,60 @@ run_flake_update() {
   return "$status"
 }
 
+# A GitHub input whose url line ends with `# rebuild: latest-release` follows
+# the newest vX.Y.Z tag of its repository: list the marked inputs as
+# NAME<TAB>OWNER<TAB>REPO<TAB>TAG.
+release_inputs() {
+  awk '
+    match($0, /^[[:space:]]*[A-Za-z0-9_-]+[[:space:]]*=[[:space:]]*\{/) {
+      name = $0; sub(/^[[:space:]]*/, "", name); sub(/[[:space:]]*=.*/, "", name)
+    }
+    /url[[:space:]]*=[[:space:]]*"github:[^"\/]+\/[^"\/]+\/v[0-9]+\.[0-9]+\.[0-9]+";[[:space:]]*#[[:space:]]*rebuild:[[:space:]]*latest-release[[:space:]]*$/ {
+      url = $0; sub(/^[^"]*"github:/, "", url); sub(/".*/, "", url)
+      split(url, part, "/")
+      printf "%s\t%s\t%s\t%s\n", name, part[1], part[2], part[3]
+    }
+  ' flake.nix
+}
+
+latest_release_tag() {
+  git ls-remote --tags --refs "https://github.com/$1/$2.git" 'v*' \
+    | awk '{ sub("^refs/tags/", "", $2); print $2 }' \
+    | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' \
+    | sort -t. -k1.2,1n -k2,2n -k3,3n | tail -n 1
+}
+
+bump_release_inputs() {
+  [[ -f flake.nix ]] || return 0
+  local name owner repo current latest selected wanted
+  while IFS=$'\t' read -r name owner repo current; do
+    if ((${#input_updates[@]})); then
+      selected=0
+      for wanted in "${input_updates[@]}"; do [[ "$wanted" != "$name" ]] || selected=1; done
+      ((selected)) || continue
+    fi
+    latest=$(latest_release_tag "$owner" "$repo") || return 1
+    [[ -n "$latest" ]] || { printf 'rebuild: no vX.Y.Z tag found for %s/%s\n' "$owner" "$repo" >&2; return 1; }
+    [[ "$latest" != "$current" ]] || continue
+    log "Moving $name from $current to $latest"
+    sed -i.bak "s#\"github:$owner/$repo/$current\";#\"github:$owner/$repo/$latest\";#" flake.nix || return 1
+    rm -f flake.nix.bak
+  done < <(release_inputs)
+}
+
 update_lock() {
   ((update_inputs)) || return 0
-  local saved="$tmp_dir/flake.lock.before" had_lock=0
+  local saved="$tmp_dir/flake.lock.before" saved_flake="$tmp_dir/flake.nix.before" had_lock=0
   if [[ -f flake.lock ]]; then
     cp flake.lock "$saved"
     had_lock=1
   fi
+  [[ ! -f flake.nix ]] || cp flake.nix "$saved_flake"
   log 'Updating flake inputs'
-  if run_flake_update "${input_updates[@]}"; then
+  if bump_release_inputs && run_flake_update "${input_updates[@]}"; then
     return 0
   fi
+  [[ ! -f "$saved_flake" ]] || cp "$saved_flake" flake.nix
   if ((had_lock)); then cp "$saved" flake.lock; else rm -f flake.lock; fi
   stage_changes
   if ((offline_fallback)) || confirm 'Input update failed. Continue with the previous lockfile?'; then
@@ -660,6 +707,15 @@ update_lock() {
   fi
 }
 
+# True when flake.nix is unchanged or differs from HEAD only in release-tag
+# url lines that rebuild moved.
+release_bump_only() {
+  git diff --cached --quiet -- flake.nix && return 0
+  ! git diff --cached --unified=0 -- flake.nix \
+    | grep -E '^[-+][^-+]' \
+    | grep -vqE '^[-+][[:space:]]*url[[:space:]]*=[[:space:]]*"github:[^"]+/v[0-9]+\.[0-9]+\.[0-9]+";[[:space:]]*#[[:space:]]*rebuild:[[:space:]]*latest-release[[:space:]]*$'
+}
+
 commit_index() {
   git diff --cached --quiet && return 0
   local subject=$manual_message pi_output diff_file
@@ -667,7 +723,8 @@ commit_index() {
   if [[ -n "$commit_model" ]]; then
     pi_args+=(--model "$commit_model" --thinking low)
   fi
-  if [[ -z "$subject" ]] && git diff --cached --quiet -- . ':(exclude)flake.lock'; then
+  if [[ -z "$subject" ]] && git diff --cached --quiet -- . ':(exclude)flake.lock' ':(exclude)flake.nix' \
+    && release_bump_only; then
     subject='chore(flake): update inputs'
   elif [[ -z "$subject" ]] && command -v pi >/dev/null 2>&1; then
     confirm 'Send the approved staged patch to Pi for a commit subject?' || fail 'Pi review declined'
