@@ -22,7 +22,8 @@
 ## Task Tracking
 
 - Mark each finished todo as its own completed item; never merge finished items
-  into a summary. After each todo update, say in one line what changed.
+  into a summary. When a todo completes or becomes blocked, say so in one line;
+  skip other status changes.
 
 ## Daily Notes
 
