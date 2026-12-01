@@ -45,9 +45,13 @@ assert (runtime custom).globalConcurrencyLimit == 1;
 assert (runtime custom).maxActiveAsyncRunsPerSession == 2;
 assert (settings custom).subagents.agentOverrides.worker.machine == "local";
 assert (settings custom).subagents.agentOverrides.worker.thinking == "medium";
-assert builtins.elem "npm:pi-subagents@0.89.0" (settings base).packages;
+assert builtins.elem (toString pkgs.pi-subagents) (settings base).packages;
+assert !(lib.any (lib.hasPrefix "npm:pi-subagents") (settings base).packages);
 assert builtins.elem "/tmp/pi-subagents-patched" (settings custom).packages;
-assert !(lib.any (lib.hasPrefix "npm:pi-subagents") (settings custom).packages);
+assert
+  !(lib.any (lib.hasInfix "pi-subagents") (
+    lib.remove "/tmp/pi-subagents-patched" (settings custom).packages
+  ));
 assert !(settings base).sessions.messaging.enable;
 assert !(settings base).sessions.subagents.enable;
 assert !(settings base).sessions.handoff.enable;

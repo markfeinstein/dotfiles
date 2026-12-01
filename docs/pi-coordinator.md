@@ -72,8 +72,13 @@ dotfiles.pi.subagentConfig = {
 };
 ```
 
-The single package slot defaults to `npm:pi-subagents@0.89.0`. A later authorized
-adoption can replace it with a patched local package:
+The single package slot defaults to `pkgs.pi-subagents`: the `pi-subagents` flake
+input, which `rebuild` moves to the newest upstream `vX.Y.Z` tag before each lock
+update, built from source with the patches in `nix/patches/pi-subagents/`
+applied in name order with no fuzz. A release that moves the patched code fails
+the build; refresh the patches on a branch based on the new tag and export them
+with `git format-patch`. A profile can still replace the slot with another
+package:
 
 ```nix
 dotfiles.pi.subagentPackageSpec = "/absolute/path/to/pi-subagents-task-worktree";
@@ -88,7 +93,9 @@ separately authorized step.
 
 The companion pi-subagents branch `feat/rex-worker-restore` adds ownership-checked
 native session reopening for local Rex. Its initial source commit is `2a77bb6a`.
-The default published 0.89.0 package does **not** include that patch.
+The default package carries it as `nix/patches/pi-subagents/01-*.patch`; the
+published npm package does **not** include it. `02-*.patch` finds this Pi's Rex
+session from `REX_BLOCK` when Rex does not export `REX_SESSION`.
 
 The patch keeps canonical Pi JSONL history, parent/workspace/contract identity,
 and an exclusive runner-plus-Pi writer lease. It restores into a new background

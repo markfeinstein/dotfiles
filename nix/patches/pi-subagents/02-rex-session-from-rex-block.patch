@@ -1,0 +1,140 @@
+Subject: [PATCH 2/2] fix(rex): find this Pi's Rex session from REX_BLOCK when
+ REX_SESSION is unset
+
+---
+ src/runs/shared/herdr-machine.ts        |  8 ++++----
+ src/runs/shared/rex-machine.ts          | 23 ++++++++++++++---------
+ test/unit/herdr-local-placement.test.ts |  4 ++--
+ test/unit/rex-pane-host.test.ts         | 24 +++++++++++++++++++++++-
+ 4 files changed, 43 insertions(+), 16 deletions(-)
+
+diff --git a/src/runs/shared/herdr-machine.ts b/src/runs/shared/herdr-machine.ts
+index 90f92e66..17032e98 100644
+--- a/src/runs/shared/herdr-machine.ts
++++ b/src/runs/shared/herdr-machine.ts
+@@ -6,7 +6,7 @@ import { getAgentDir, getProjectConfigDir } from "../../shared/utils.ts";
+ import { CODE_OWNED_EXTERNAL_CLI_ADAPTER_IDS, type CodeOwnedExternalCliAdapterId } from "./external-cli-contract.ts";
+ import type { runExternalCli } from "./external-cli-runner.ts";
+ import { herdrLocalEnv, parseHerdrEndpoint } from "./herdr-connection.ts";
+-import { REX_LOCAL_MACHINE, resolveLocalLaunchCwd, resolveRexLocalPlacement } from "./rex-machine.ts";
++import { REX_LOCAL_MACHINE, resolveLocalLaunchCwd, resolveRexLocalPlacement, rexParentSelector } from "./rex-machine.ts";
+ export { shellQuoteRemote as shellQuote } from "./herdr-connection.ts";
+ 
+ /**
+@@ -272,12 +272,12 @@ export function resolveMachinePlacement(input: ResolveHerdrMachinePlacementInput
+ 	if (requested === REX_LOCAL_MACHINE) {
+ 		if (settings?.rex) throw new Error("Machine 'local' is reserved for a new tab on this machine; give the Rex SSH host in subagents.machines.local.rex another name.");
+ 		const env = input.env ?? process.env;
+-		// A Herdr pane sets both; when Herdr runs inside a Rex tab its panes also inherit REX_SESSION, and the Herdr pane is where this Pi is drawn.
++		// A Herdr pane sets both; when Herdr runs inside a Rex tab its panes also inherit REX_BLOCK or REX_SESSION, and the Herdr pane is where this Pi is drawn.
+ 		if (env.HERDR_ENV === "1" && env.HERDR_PANE_ID?.trim()) return { machine: resolveHerdrLocalPlacement({ cwd: input.cwd, stepCwd: input.stepCwd, env, herdrBin: input.herdrBin }) };
+-		if (env.REX_SESSION?.trim()) return { machine: resolveRexLocalPlacement({ cwd: input.cwd, stepCwd: input.stepCwd, env }) };
++		if (rexParentSelector(env)) return { machine: resolveRexLocalPlacement({ cwd: input.cwd, stepCwd: input.stepCwd, env }) };
+ 		// Herdr Core (`hc`, the Herdr app's terminal server) is a different product from the herdr multiplexer, with a different CLI and protocol.
+ 		const core = env.HC_TERMINAL_ID?.trim() ? " It runs in a Herdr Core terminal (HC_TERMINAL_ID), which machine 'local' does not support." : "";
+-		throw new Error(`Machine 'local' opens the child in a new tab of the terminal this Pi runs in, but this Pi is running in neither Herdr (HERDR_ENV=1 with HERDR_PANE_ID) nor Rex (REX_SESSION).${core}`);
++		throw new Error(`Machine 'local' opens the child in a new tab of the terminal this Pi runs in, but this Pi is running in neither Herdr (HERDR_ENV=1 with HERDR_PANE_ID) nor Rex (REX_SESSION or REX_BLOCK).${core}`);
+ 	}
+ 	if (settings?.rex) return { machine: { provider: "rex", id: requested, target: settings.rex.ssh, cwd: validateRemoteCwd(remoteMachineCwd(input.stepCwd, settings.cwd, requested), requested) } };
+ 	return resolveHerdrMachinePlacement(input);
+diff --git a/src/runs/shared/rex-machine.ts b/src/runs/shared/rex-machine.ts
+index 1342f9c9..e9af86a6 100644
+--- a/src/runs/shared/rex-machine.ts
++++ b/src/runs/shared/rex-machine.ts
+@@ -37,25 +37,30 @@ export function rexCommandEnv(source: NodeJS.ProcessEnv = process.env): NodeJS.P
+ 	return env;
+ }
+ 
+-function sessionConfirmed(stdout: string, session: string): boolean {
+-	try { const parsed: { session_id?: string } | null = JSON.parse(stdout); return parsed?.session_id === session; } catch { return false; }
++function reportedSession(stdout: string): string | undefined {
++	try { const parsed: { session_id?: unknown } | null = JSON.parse(stdout); return typeof parsed?.session_id === "string" ? parsed.session_id : undefined; } catch { return undefined; }
+ }
+ 
++/** The Rex selector for this Pi's own session: `REX_SESSION`, else `REX_BLOCK`, whose pane ID also names the session holding it. */
++export function rexParentSelector(env: NodeJS.ProcessEnv = process.env): string | undefined { return env.REX_SESSION?.trim() || env.REX_BLOCK?.trim() || undefined; }
++
+ /**
+  * Resolves `machine: "local"` in the parent: records its Rex session (confirmed by the server) and server address, and the real
+- * launch directory. `stepCwd` is absolute, `~`, or relative to the parent's launch directory `cwd`.
++ * launch directory. `stepCwd` is absolute, `~`, or relative to the parent's launch directory `cwd`. Rex sets `REX_SESSION` only as an
++ * override and always sets `REX_BLOCK`; given only the pane, the server's answer names the session, which is what the run records.
+  */
+ export function resolveRexLocalPlacement(input: { cwd: string; stepCwd?: string; env?: NodeJS.ProcessEnv }): RexLocalMachineReference {
+ 	if (process.platform === "win32") throw new Error("Machine 'local' runs the child in a Rex pane, which is not supported on Windows.");
+-	const env = input.env ?? process.env, session = env.REX_SESSION?.trim(), server = env.REX_SERVER?.trim();
+-	if (!session) throw new Error("Machine 'local' opens the child in a new tab of this Rex session, but this Pi is not running inside Rex (REX_SESSION is not set).");
+-	const result = spawnSync(resolveRexBinary(env), [...rexGlobalArgs(server), "session", "inspect", session, "--json"], { encoding: "utf8", env: rexCommandEnv(env), timeout: REX_CALL_TIMEOUT_MS, maxBuffer: REX_MAX_OUTPUT, windowsHide: true });
++	const env = input.env ?? process.env, explicit = env.REX_SESSION?.trim(), selector = rexParentSelector(env), server = env.REX_SERVER?.trim();
++	if (!selector) throw new Error("Machine 'local' opens the child in a new tab of this Rex session, but this Pi is not running inside Rex (neither REX_SESSION nor REX_BLOCK is set).");
++	const result = spawnSync(resolveRexBinary(env), [...rexGlobalArgs(server), "session", "inspect", selector, "--json"], { encoding: "utf8", env: rexCommandEnv(env), timeout: REX_CALL_TIMEOUT_MS, maxBuffer: REX_MAX_OUTPUT, windowsHide: true });
+ 	if (result.error) throw new Error(`Could not ask Rex about this session: ${result.error.message}`, { cause: result.error });
+-	if (result.status === REX_EXIT_GONE) throw new Error(`Machine 'local' needs this Pi's Rex session, but the Rex server does not know session ${session}.`);
++	if (result.status === REX_EXIT_GONE) throw new Error(`Machine 'local' needs this Pi's Rex session, but the Rex server does not know ${explicit ? "session" : "pane"} ${selector}.`);
+ 	if (result.status === REX_EXIT_UNREACHABLE) throw new Error("Machine 'local' needs the Rex server, but it is unreachable.");
+ 	if (result.status !== 0) throw new Error(`rex session inspect exited with code ${result.status}: ${(result.stderr || result.stdout).trim().slice(0, 512)}`);
+-	if (!sessionConfirmed(result.stdout, session)) throw new Error(`The Rex server did not confirm session ${session}.`);
+-	return { provider: "rex", id: REX_LOCAL_MACHINE, session, cwd: resolveLocalLaunchCwd(input.cwd, input.stepCwd), ...(server ? { server } : {}) };
++	const session = reportedSession(result.stdout);
++	if (explicit ? session !== explicit : !session?.startsWith("session:")) throw new Error(`The Rex server did not confirm ${explicit ? `session ${explicit}` : `a session for pane ${selector}`}.`);
++	return { provider: "rex", id: REX_LOCAL_MACHINE, session: session as string, cwd: resolveLocalLaunchCwd(input.cwd, input.stepCwd), ...(server ? { server } : {}) };
+ }
+ 
+ /** The real launch directory of a `local` child: `stepCwd` is absolute, `~`, or relative to the parent's launch directory `cwd`. */
+diff --git a/test/unit/herdr-local-placement.test.ts b/test/unit/herdr-local-placement.test.ts
+index 641cd5cc..a8bef4b9 100644
+--- a/test/unit/herdr-local-placement.test.ts
++++ b/test/unit/herdr-local-placement.test.ts
+@@ -137,8 +137,8 @@ describe("Herdr placement on this machine (machine 'local' in Herdr)", { skip: p
+ 		// Herdr inside a Rex tab: its panes inherit REX_SESSION, and Herdr is where this Pi is drawn.
+ 		assert.deepEqual(resolveMachinePlacement({ machine: "local", cwd: dir, env: { ...herdrPane, HERDR_SESSION: "work", REX_SESSION: "session:outer", REX_BIN_DIR: path.join(dir, "no-rex") }, settings: {} }).machine, { provider: "herdr", id: "local", socket, session: "work", cwd: dir });
+ 		assert.throws(() => resolveMachinePlacement({ machine: "local", cwd: dir, env: { ...herdrPane, HERDR_PANE_ID: "w9:p9" }, settings: {} }), /did not return it: herdr pane get w9:p9 exited with code 1: pane not found/u);
+-		for (const env of [{ PATH: process.env.PATH ?? "/usr/bin:/bin" }, { ...herdrPane, HERDR_PANE_ID: " " }, { ...herdrPane, HERDR_ENV: "0" }]) assert.throws(() => resolveMachinePlacement({ machine: "local", cwd: dir, env, settings: {} }), /running in neither Herdr \(HERDR_ENV=1 with HERDR_PANE_ID\) nor Rex \(REX_SESSION\)\.$/u);
+-		assert.throws(() => resolveMachinePlacement({ machine: "local", cwd: dir, env: { PATH: process.env.PATH ?? "/usr/bin:/bin", HC_TERMINAL_SOCKET: path.join(dir, "hc.sock"), HC_TERMINAL_ID: "t1" }, settings: {} }), /nor Rex \(REX_SESSION\)\. It runs in a Herdr Core terminal \(HC_TERMINAL_ID\), which machine 'local' does not support\.$/u);
++		for (const env of [{ PATH: process.env.PATH ?? "/usr/bin:/bin" }, { ...herdrPane, HERDR_PANE_ID: " " }, { ...herdrPane, HERDR_ENV: "0" }]) assert.throws(() => resolveMachinePlacement({ machine: "local", cwd: dir, env, settings: {} }), /running in neither Herdr \(HERDR_ENV=1 with HERDR_PANE_ID\) nor Rex \(REX_SESSION or REX_BLOCK\)\.$/u);
++		assert.throws(() => resolveMachinePlacement({ machine: "local", cwd: dir, env: { PATH: process.env.PATH ?? "/usr/bin:/bin", HC_TERMINAL_SOCKET: path.join(dir, "hc.sock"), HC_TERMINAL_ID: "t1" }, settings: {} }), /nor Rex \(REX_SESSION or REX_BLOCK\)\. It runs in a Herdr Core terminal \(HC_TERMINAL_ID\), which machine 'local' does not support\.$/u);
+ 	});
+ 	it("runs local scripts with this process's PATH, kept literally", () => {
+ 		// A quote and a dollar sign are what shell re-quoting or expansion would damage; the
+diff --git a/test/unit/rex-pane-host.test.ts b/test/unit/rex-pane-host.test.ts
+index dd881d73..055fe193 100644
+--- a/test/unit/rex-pane-host.test.ts
++++ b/test/unit/rex-pane-host.test.ts
+@@ -138,7 +138,7 @@ describe("machine 'local' resolution", { skip: process.platform === "win32" }, (
+ 	});
+ 
+ 	it("fails closed outside Rex, for a session the server does not know, and when the server is unreachable", () => {
+-		assert.throws(() => resolveMachinePlacement({ machine: "local", cwd: dir, env: parentEnv() }), /running in neither Herdr \(HERDR_ENV=1 with HERDR_PANE_ID\) nor Rex/u);
++		assert.throws(() => resolveMachinePlacement({ machine: "local", cwd: dir, env: parentEnv() }), /running in neither Herdr \(HERDR_ENV=1 with HERDR_PANE_ID\)[^]*nor Rex/u);
+ 		assert.equal(fs.existsSync(path.join(dir, "calls")), false);
+ 		script([3]); assert.throws(() => resolveMachinePlacement({ machine: "local", cwd: dir, env: insideRex }), /does not know session/u);
+ 		fs.rmSync(path.join(dir, "session.n")); script([4]); assert.throws(() => resolveMachinePlacement({ machine: "local", cwd: dir, env: insideRex }), /unreachable/u);
+@@ -146,6 +146,28 @@ describe("machine 'local' resolution", { skip: process.platform === "win32" }, (
+ 		assert.throws(() => resolveMachinePlacement({ machine: "local", cwd: dir, stepCwd: "missing", env: insideRex }), /cwd does not exist/u);
+ 	});
+ 
++	it("resolves the session from REX_BLOCK when Rex sets only the pane", () => {
++		const paneOnly = parentEnv({ REX_BLOCK: "block:parent", REX_SERVER: "unix:///tmp/fake-rex.sock" });
++		const placement = resolveMachinePlacement({ machine: "local", cwd: dir, stepCwd: "repo", env: paneOnly, herdrBin: path.join(dir, "no-herdr") });
++		assert.deepEqual(placement, { machine: { provider: "rex", id: "local", session, server: "unix:///tmp/fake-rex.sock", cwd: path.join(dir, "repo") } });
++		assert.deepEqual(fs.readFileSync(path.join(dir, "calls"), "utf8").trim().split("\n"), ["--autostart=false -S unix:///tmp/fake-rex.sock session inspect block:parent --json"]);
++		assert.equal(fs.readFileSync(path.join(dir, "selectors"), "utf8").trim(), "unset unset unset");
++	});
++
++	it("fails closed when a pane-only lookup names no session or an unknown pane", () => {
++		const paneOnly = parentEnv({ REX_BLOCK: "block:parent" });
++		assert.throws(() => resolveMachinePlacement({ machine: "local", cwd: dir, env: { ...paneOnly, FAKE_REX_SESSION: "block:parent" } }), /did not confirm a session for pane block:parent/u);
++		fs.writeFileSync(path.join(dir, "session.out"), "not json");
++		assert.throws(() => resolveMachinePlacement({ machine: "local", cwd: dir, env: paneOnly }), /did not confirm a session/u);
++		fs.rmSync(path.join(dir, "session.out")); fs.rmSync(path.join(dir, "session.n")); script([3]);
++		assert.throws(() => resolveMachinePlacement({ machine: "local", cwd: dir, env: paneOnly }), /does not know pane block:parent/u);
++	});
++
++	it("prefers an explicit REX_SESSION and still requires the server to confirm it", () => {
++		resolveMachinePlacement({ machine: "local", cwd: dir, env: insideRex });
++		assert.match(fs.readFileSync(path.join(dir, "calls"), "utf8"), new RegExp(`session inspect ${session} --json`, "u"));
++	});
++
+ 	it("rejects external runners and managed worktrees on machine 'local' before launch", () => {
+ 		assert.equal(formatHerdrMachineRunnerUnsupported({ machine: "local", agentName: "worker" }), undefined);
+ 		assert.match(formatHerdrMachineRunnerUnsupported({ machine: "local", agentName: "claude", runnerType: "external-cli", adapter: "claude-code" }) ?? "", /machine 'local' runs native Pi children only/u);

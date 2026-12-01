@@ -34,6 +34,12 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
+    # rebuild moves this to the newest vX.Y.Z tag before updating the lock.
+    pi-subagents = {
+      url = "github:nicobailon/pi-subagents/v0.90.0"; # rebuild: latest-release
+      flake = false;
+    };
+
     yabai = {
       url = "github:markfeinstein/yabai/main";
       inputs.nixpkgs.follows = "nixpkgs";
