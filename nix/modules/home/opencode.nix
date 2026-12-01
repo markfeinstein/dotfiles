@@ -100,7 +100,9 @@ let
 
   serverConfig = {
     "$schema" = "https://opencode.ai/config.json";
-    model = "openai/gpt-6.1-terra";
+    # GPT-6.1 Sol is the newest Sol in OpenCode's catalog; Terra is OpenAI's
+    # model for charts and screenshots. Small agents mirror the Pi scout.
+    model = "openai/gpt-6.1-sol";
     default_agent = "plan";
     update = "disable";
     snapshots = true;
@@ -113,12 +115,12 @@ let
       }
     ];
     agents = {
-      build.model = "openai/gpt-6.1-terra#xhigh";
-      plan.model = "openai/gpt-6.1-terra#high";
-      general.model = "openai/gpt-6.1-terra#high";
-      explore.model = "openai/gpt-6.1-terra#low";
-      compaction.model = "openai/gpt-6.1-terra#medium";
-      summary.model = "openai/gpt-6.1-terra#medium";
+      build.model = "openai/gpt-6.1-sol#xhigh";
+      plan.model = "openai/gpt-6.1-sol#high";
+      general.model = "openai/gpt-6.1-sol#high";
+      explore.model = "openai/gpt-6-luna#low";
+      compaction.model = "openai/gpt-6.1-sol#medium";
+      summary.model = "openai/gpt-6-luna#low";
       title.model = "openai/gpt-6-luna#low";
     };
     compaction = {
