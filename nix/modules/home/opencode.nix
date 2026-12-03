@@ -127,6 +127,7 @@ let
       auto = true;
       keep.tokens = 24000;
       buffer = "20%";
+      background = true;
     };
     warming = false;
     websearch.provider = "random";
@@ -141,8 +142,6 @@ let
     worktree.directory = "..";
     experimental = {
       todo = true;
-      # Background compaction is still experimental in packaged V2.3.0.
-      background_compaction = true;
       subagent_depth = 1;
       location_idle_timeout = "60 minutes";
     };
