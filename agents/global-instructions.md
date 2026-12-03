@@ -44,6 +44,9 @@
 
 - Before drafting text that will be posted under the user's name (Jira, PR
   descriptions and replies, chat, email), load `human-writing`.
+- Ask to post only in a message that shows the final text. A requested change
+  to a draft, or any reply that does not say to post, is not approval: show
+  the revised text and ask again.
 
 ## Credentials and External Systems
 
