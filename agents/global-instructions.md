@@ -112,6 +112,8 @@
   disjoint work when parallelism or context isolation materially helps; it is
   not authorization for new side effects or broader task scope. Explicit
   task-specific limits still win. Managed children must not delegate further.
+  After its run has ended, a child answers the user in its own tab instead of
+  calling `contact_supervisor`, which then never returns.
 - Before delegating or supervising multiple workstreams in Pi, load
   `coordinator-workflow` and the relevant orchestration skill. In other harnesses,
   follow their own delegation rules instead. Keep one writer
