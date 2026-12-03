@@ -1,0 +1,8 @@
+--- a/todo-overlay.ts
++++ b/todo-overlay.ts
+@@ -43 +43 @@
+-	private collapsed = false;
++	private collapsed = true;
+@@ -260 +260 @@
+-		this.collapsed = false;
++		this.collapsed = true;

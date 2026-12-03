@@ -1,0 +1,634 @@
+Subject: [PATCH 1/2] feat(rex): restore local worker sessions with exclusive
+ ownership
+
+---
+ docs/agents.md                           | 52 ++++++++++++-
+ src/extension/herdr-pi-bridge.ts         |  3 +-
+ src/runs/background/async-execution.ts   | 12 ++-
+ src/runs/background/async-resume.ts      |  3 +-
+ src/runs/foreground/subagent-executor.ts |  1 +
+ src/runs/shared/herdr-placed-run.ts      | 37 +++++++--
+ src/runs/shared/placed-run-owner.ts      |  4 +-
+ src/runs/shared/rex-session-restore.ts   | 89 ++++++++++++++++++++++
+ src/shared/types.ts                      |  2 +
+ test/unit/async-resume.test.ts           |  4 +
+ test/unit/rex-restore-smoke.test.ts      | 97 ++++++++++++++++++++++++
+ test/unit/rex-session-restore.test.ts    | 95 +++++++++++++++++++++++
+ 12 files changed, 382 insertions(+), 17 deletions(-)
+ create mode 100644 src/runs/shared/rex-session-restore.ts
+ create mode 100644 test/unit/rex-restore-smoke.test.ts
+ create mode 100644 test/unit/rex-session-restore.test.ts
+
+diff --git a/docs/agents.md b/docs/agents.md
+index ec83220d..f1530e41 100644
+--- a/docs/agents.md
++++ b/docs/agents.md
+@@ -296,10 +296,60 @@ pi-subagents never clones, pulls, or checks out on the machine. Generic `externa
+ 
+ The parent drives the child through the same bridge as a Herdr-placed Pi: prompt, steer, follow-up, abort, `contact_supervisor`, and results. The child Pi loads pi-subagents from its own extensions, so it must be installed at the same version. `cwd` is a directory on this machine; a relative path joins the launch directory. In Herdr, the tab opens in the `pi-subagents-…` workspace pi-subagents made for that directory if there is one, else in the one workspace with a pane in that directory, else in a new no-focus `pi-subagents-…` workspace. In Rex, pi-subagents finds `rex` in `$REX_BIN_DIR`, then on `PATH`, then in the Rex server app; in Herdr, it runs `herdr` from `$HERDR_BIN` or `PATH`.
+ 
+-A finished child keeps its tab open, with the idle Pi, until you close it; an aborted or stopped child's tab is closed. Limits: native Pi only (Claude Code, Codex, Cursor, and generic `external-cli` agents are rejected), fresh context only, and the same restrictions as a Herdr-placed Pi (no local extension paths, process environment, nested delegation, permission rules, tool budgets, or `outputSchema`).
++A finished child keeps its tab open, with the idle Pi, until you close it; an aborted or stopped child's tab is closed. Limits: native Pi only (Claude Code, Codex, Cursor, and generic `external-cli` agents are rejected), fresh context on initial launch (see local Rex restoration below), and the same restrictions as a Herdr-placed Pi (no local extension paths, process environment, nested delegation, permission rules, tool budgets, or `outputSchema`).
+ 
+ A `local` child edits this machine's disk, so in either terminal it gets the same local cwd check, Git evidence and output-file handling as a child without `machine`.
+ 
++### Restoring a local Rex worker
++
++A **top-level async native Pi worker in local Rex** now records its canonical Pi
++JSONL transcript and an ownership sidecar. After a resumable run finishes or is
++interrupted/paused, reconcile any in-flight effects and make sure its Pi process
++is gone. Use the existing action, from the same coordinator session:
++
++```js
++subagent({ action: "resume", id: "<source-run-id>", message: "Continue from the checkpoint; verify the last operation before repeating it." })
++```
++
++This starts a new background tab with `pi --session <original-transcript>`.
++It restores the native conversation and gives the child a new run identity and
++supervisor/result route. It does **not** replay the original assignment or
++reconstruct history from terminal output. Ordinary transport reconnect remains
++reattachment to the same process, not another launch.
++
++- The original parent, canonical workspace, launch resources/model, native
++  session identity, and resolved role/tool/prompt contract must still match.
++- A persistent lease records both runner and Pi writer identity. A finished but
++  still-open idle Pi is a live writer and blocks restoration. Close it explicitly
++  before restoring; do not delete lease files to bypass this check.
++- Resume uses the recorded local placement even if the role's default changes.
++  It refuses Herdr/remote placement, arbitrary transcripts/forks, foreign
++  coordinators, missing ownership records, and ambiguous startup ownership.
++- Existing explicit **cancelled/stopped run** semantics are unchanged: those
++  runs cannot be revived through `resume`. Use interruption/pause when later
++  continuation is intended. A *stopped process* is not the same as a run marked
++  `stopped`.
++- The lease coordinates this package's writers, not arbitrary direct
++  `pi --session` invocations. Human takeover must first stop managed ownership;
++  do not open the same transcript manually while a managed worker exists.
++- This is not coordinator/server restart recovery, cross-parent adoption, an
++  automatic retry policy, or a restore guarantee for workflow/parallel child
++  aggregates. Older placed sessions without sidecars must use a fresh task and
++  an explicit checkpoint after reconciling effects.
++- Parent and worker must both load this patched source. The unchanged 0.89.0
++  version alone is not proof that they do; restoration additionally requires
++  the new bridge acknowledgement. Do not load installed and patched copies
++  together.
++
++Verification: `test/unit/rex-session-restore.test.ts` covers ownership and
++fail-closed cases. With Rex and Pi installed,
++`PI_SUBAGENTS_REX_RESTORE_SMOKE=1 node --experimental-strip-types --import ./test/support/isolated-temp-root.mjs --test test/unit/rex-restore-smoke.test.ts`
++uses a private Rex server, temporary Pi configuration, and a local deterministic
++model endpoint. It exercises real Pi launch, duplicate refusal, process closure,
++native-session reopening, and history delivery. It does not evaluate model
++reasoning, production credentials, production permission extensions, or the full
++interactive coordinator `subagent({action:"resume"})` path.
++
+ ## Running a Pi child in a Rex pane on another Mac
+ 
+ Name a Mac you reach over SSH in your user settings (`~/.pi/agent/settings.json`), with its repo root:
+diff --git a/src/extension/herdr-pi-bridge.ts b/src/extension/herdr-pi-bridge.ts
+index 95b6beca..c916ffdc 100644
+--- a/src/extension/herdr-pi-bridge.ts
++++ b/src/extension/herdr-pi-bridge.ts
+@@ -1,4 +1,5 @@
+ import { spawnSync } from "node:child_process";
++import { rexContractDigest } from "../runs/shared/rex-session-restore.ts";
+ import * as fs from "node:fs";
+ import * as net from "node:net";
+ import * as path from "node:path";
+@@ -202,7 +203,7 @@ export default function registerHerdrPiBridge(pi: ExtensionAPI): void {
+ 						if (resolved.tools.includes(WATCHDOG_DIFF_TOOL_NAME) && !pi.getAllTools().some((tool) => tool.name === WATCHDOG_DIFF_TOOL_NAME)) pi.registerTool(createWatchdogDiffTool(captureWatchdogDiffBaseline(process.cwd()), { workingTreeAtLaunch: true }));
+ 						pi.setActiveTools(resolved.tools); const acknowledged = context ? pi.getActiveTools() : []; const missing = resolved.tools.filter((tool) => !acknowledged.includes(tool)), extra = acknowledged.filter((tool) => !resolved.tools.includes(tool));
+ 						if (missing.length || extra.length) throw new Error(`Remote Pi did not apply the resolved active-tool set exactly (${[...(missing.length ? [`not available: ${missing.join(", ")}`] : []), ...(extra.length ? [`unexpected: ${extra.join(", ")}`] : [])].join("; ")}).`);
+-						configured = true; send({ type: "configured", requestId: frame.requestId, nativeSessionId, agent: resolved.agent, skills: resolved.skills, model: context?.model?.provider && context.model.id ? `${context.model.provider}/${context.model.id}` : undefined, tools: acknowledged }); continue;
++						configured = true; send({ type: "configured", requestId: frame.requestId, nativeSessionId, contractDigest: rexContractDigest({ ...resolved, systemPrompt: resolvedSystemPrompt }), agent: resolved.agent, skills: resolved.skills, model: context?.model?.provider && context.model.id ? `${context.model.provider}/${context.model.id}` : undefined, tools: acknowledged }); continue;
+ 					}
+ 					if (frame.type !== "prepare" || typeof frame.requestId !== "string" || pending.has(frame.requestId) || !configured) throw new Error("Invalid, duplicate, or unconfigured bridge request.");
+ 					const operation = frame.operation;
+diff --git a/src/runs/background/async-execution.ts b/src/runs/background/async-execution.ts
+index b404fab9..83ef44fb 100644
+--- a/src/runs/background/async-execution.ts
++++ b/src/runs/background/async-execution.ts
+@@ -1940,7 +1940,7 @@ export function executeAsyncSingle(
+ 	const machineUnsupported = formatHerdrMachineRunnerUnsupported({ machine: requestedMachine, agentName: agentConfig.name, runnerType: agentConfig.runner?.type, adapter: agentConfig.runner?.type === "external-cli" ? agentConfig.runner.adapter : undefined, worktree: params.worktree });
+ 	if (machineUnsupported) return formatAsyncStartError("single", machineUnsupported);
+ 	// Refuse before the runner starts; the placed launch would refuse only after the run exists.
+-	if (requestedMachine && params.revivalLease) return formatAsyncStartError("single", PLACED_RESTORE_UNSUPPORTED);
++	if (requestedMachine && requestedMachine !== "local" && params.revivalLease) return formatAsyncStartError("single", PLACED_RESTORE_UNSUPPORTED);
+ 	const resolvedLauncher = resolveAgentRunnerLauncher(agentConfig, ctx.runnerLaunchers, requestedMachine);
+ 	if (resolvedLauncher.error) return formatAsyncStartError("single", resolvedLauncher.error);
+ 	const launcher = resolvedLauncher.launcher;
+@@ -1967,6 +1967,7 @@ export function executeAsyncSingle(
+ 			return formatAsyncStartError("single", error instanceof Error ? error.message : String(error));
+ 		}
+ 	}
++	if (params.revivalLease && machine && !(machine.provider === "rex" && machine.id === "local")) return formatAsyncStartError("single", PLACED_RESTORE_UNSUPPORTED);
+ 	let managedWorktreeProvider: "native" | "worktrunk" | undefined;
+ 	if (params.worktree === true) {
+ 		try {
+@@ -2107,6 +2108,8 @@ export function executeAsyncSingle(
+ 	const toolTimeoutMs = resolvedToolTimeout.toolTimeoutMs;
+ 	const initialUsageBudget = usageBudgetState(params.usageBudget, undefined);
+ 	const resolvedSessionDir = params.sessionDir ?? (sessionRoot ? path.join(sessionRoot, `async-${id}`) : undefined);
++	const localRex = machine?.provider === "rex" && machine.id === "local";
++	const effectiveSessionFile = sessionFile ?? (localRex ? path.join(resolvedSessionDir ?? path.join(asyncDir, "session"), "session.jsonl") : undefined);
+ 	const structuredOutput = params.structuredOutputSchema
+ 		? createStructuredOutputRuntime(params.structuredOutputSchema, path.join(asyncDir, "structured-output"), { acceptanceReport: resolveAcceptanceReportMode(params.acceptance) })
+ 		: undefined;
+@@ -2193,8 +2196,9 @@ export function executeAsyncSingle(
+ 		...(params.agentContract ? { agentContract: params.agentContract } : {}),
+ 		agent,
+ 		launchResolvedExtensions,
+-		...(sessionFile ? { sessionFile } : {}),
+-		cwd: runnerCwd,
++		...(effectiveSessionFile ? { sessionFile: effectiveSessionFile } : {}),
++		...(localRex ? { localRex: true as const } : {}),
++		cwd: localRex ? machine!.cwd : runnerCwd,
+ 		...(selectedModel ? { model: selectedModel } : {}),
+ 		...(params.fast ?? recoveryAgentConfig.fast ? { fast: params.fast ?? recoveryAgentConfig.fast } : {}),
+ 		...(recoveryAgentConfig.modelProvider ? { modelProvider: recoveryAgentConfig.modelProvider } : {}),
+@@ -2303,7 +2307,7 @@ export function executeAsyncSingle(
+ 						outputPath,
+ 						...(params.outputClaimPath ? { outputClaimPath: params.outputClaimPath } : {}),
+ 						outputMode,
+-						...(!externalRunner && sessionFile ? { sessionFile } : {}),
++						...(!externalRunner && effectiveSessionFile ? { sessionFile: effectiveSessionFile } : {}),
+ 						maxSubagentDepth: resolveChildMaxSubagentDepth(maxSubagentDepth, agentConfig.maxSubagentDepth),
+ 						waitToolEnabled: params.waitToolEnabled,
+ 						waitToolDefaultTimeoutMs: params.waitToolDefaultTimeoutMs,
+diff --git a/src/runs/background/async-resume.ts b/src/runs/background/async-resume.ts
+index d3fad214..5b1b8a59 100644
+--- a/src/runs/background/async-resume.ts
++++ b/src/runs/background/async-resume.ts
+@@ -328,7 +328,7 @@ export function readAsyncRecoveryDescriptor(runsRoot: string, runId: string): St
+ 	if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(`Invalid async recovery descriptor '${descriptorPath}': expected an object.`);
+ 	const parsed = value as Record<string, unknown>;
+ 	const allowedFields = new Set([
+-		"modelResponseAliases", "version", "launchContractDigest", "sourceRunId", "agentContract", "agent", "sessionFile", "cwd", "model", "modelProvider", "modelOverrideFromParent", "modelOrigin", "fast", "thinking", "thinkingCeiling", "tools", "allowNestedSubagents", "allowedAgents", "extensions",
++		"localRex", "modelResponseAliases", "version", "launchContractDigest", "sourceRunId", "agentContract", "agent", "sessionFile", "cwd", "model", "modelProvider", "modelOverrideFromParent", "modelOrigin", "fast", "thinking", "thinkingCeiling", "tools", "allowNestedSubagents", "allowedAgents", "extensions",
+ 		"subagentOnlyExtensions", "mcpDirectTools", "excludeTools", "mutationTools", "systemPrompt", "systemPromptMode", "inheritProjectContext", "inheritGlobalContext", "inheritSkills", "skills",
+ 		"skillPath", "agentFilePath", "memory", "outputPath", "outputMode", "structuredOutputSchema", "acceptance", "sessionDir", "artifactConfig",
+ 		"artifactsDir", "maxOutput", "controlConfig", "context", "intercomBridge", "absoluteDeadlineAt", "initialTurnBudget", "initialToolBudget", "maxSubagentDepth", "share", "capabilityCeiling",
+@@ -343,6 +343,7 @@ export function readAsyncRecoveryDescriptor(runsRoot: string, runId: string): St
+ 	for (const field of requiredStrings) {
+ 		if (typeof parsed[field] !== "string" || !(parsed[field] as string).trim()) throw new Error(`Invalid async recovery descriptor '${descriptorPath}': ${field} must be a non-empty string.`);
+ 	}
++	if (parsed.localRex !== undefined && parsed.localRex !== true) throw new Error("Invalid localRex recovery placement.");
+ 	if (parsed.version !== 1) throw new Error(`Invalid async recovery descriptor '${descriptorPath}': version must be 1.`);
+ 	if (parsed.launcher !== undefined && parsed.launcher !== null && (typeof parsed.launcher !== "string" || !RUNNER_LAUNCHER_NAME_PATTERN.test(parsed.launcher))) throw new Error(`Invalid async recovery descriptor '${descriptorPath}': launcher must be a launcher name or null.`);
+ 	if (parsed.requiredLauncher !== undefined) {
+diff --git a/src/runs/foreground/subagent-executor.ts b/src/runs/foreground/subagent-executor.ts
+index b2cefce6..8e8ea52a 100644
+--- a/src/runs/foreground/subagent-executor.ts
++++ b/src/runs/foreground/subagent-executor.ts
+@@ -2423,6 +2423,7 @@ async function resumeAsyncRun(input: {
+ 		sessionRoot: input.deps.getSubagentSessionRoot(parentSessionFile ?? revivalSessionFile),
+ 		...(recoveryDescriptor?.sessionDir ? { sessionDir: recoveryDescriptor.sessionDir } : {}),
+ 		sessionFile: revivalSessionFile,
++		...(recoveryDescriptor?.localRex ? { machine: "local", machineCwd: effectiveCwd } : {}),
+ 		revivalLease: {
+ 			sessionFile: revivalSessionFile,
+ 			runId,
+diff --git a/src/runs/shared/herdr-placed-run.ts b/src/runs/shared/herdr-placed-run.ts
+index 63c20ee1..143f7b6c 100644
+--- a/src/runs/shared/herdr-placed-run.ts
++++ b/src/runs/shared/herdr-placed-run.ts
+@@ -15,6 +15,7 @@ import { RexPlacedRunOwner } from "./rex-pane-host.ts";
+ import { ensureSupervisorChannelDir } from "../../intercom/native-supervisor-channel.ts";
+ import { editsLocalDisk } from "./rex-machine.ts";
+ import { PLACED_RESTORE_UNSUPPORTED } from "./herdr-machine.ts";
++import { claimLocalRexSession, isLocalRexLaunch, localRexSessionFile, validateLocalRexRestore, type LocalRexSessionClaim } from "./rex-session-restore.ts";
+ 
+ export interface HerdrRunIdentity { runId: string; machineId: string; target: string; session: string | null; workspaceId: string; tabId: string; paneId: string; terminalId: string; agentName: string; nativeSessionId: string; cwd: string; runtimeDir: string }
+ export interface HerdrRunSnapshot { connection: "connected" | "unknown" | "closed"; state: PlacementRunState; identity?: HerdrRunIdentity; revision: number }
+@@ -37,9 +38,12 @@ export async function boundedHerdrReconnect(identity: HerdrRunIdentity, lastEvid
+ function safeRunId(value: string | undefined): string { const prefix = value?.replace(/[^A-Za-z0-9_-]/gu, "_").slice(0, 48) ?? "run"; return validateHerdrPiRunId(`${prefix}_${randomBytes(8).toString("hex")}`); }
+ 
+ export function serializeHerdrPiLaunch(launch: ChildSessionLaunch): { args: string[]; resources: NonNullable<ChildSessionLaunch["remoteResources"]> } {
+-	// Every child is handed a local session file path; only one that already exists (a fork or a
+-	// resumed transcript) asks the pane to restore history. A fresh child's path is never written.
+-	if (launch.storage.kind === "file" && fs.existsSync(launch.storage.sessionFile)) throw new Error(PLACED_RESTORE_UNSUPPORTED);
++	// Remote placement still ignores fresh local paths and refuses existing transcripts.
++	// Local Rex alone persists to that path and may reopen its own acknowledged transcript.
++	if (launch.storage.kind === "file" && fs.existsSync(launch.storage.sessionFile)) {
++		if (!isLocalRexLaunch(launch)) throw new Error(PLACED_RESTORE_UNSUPPORTED);
++		validateLocalRexRestore(launch, localRexSessionFile(launch)!);
++	}
+ 	if (launch.extensionPaths.length || launch.requiredExtensions?.length) throw new Error("Pane-native remote Pi cannot transfer local extension paths; install/configure pi-subagents on the remote machine.");
+ 	if (launch.processEnv && Object.values(launch.processEnv).some((value) => value !== undefined && value !== "__none__")) throw new Error("Pane-native remote Pi cannot transfer local bindings, MCP selections, or process environment.");
+ 	if (launch.runtime.nestedRoute || launch.runtime.fanoutChild || launch.runtime.depth > 1) throw new Error("Nested delegation from a pane-native remote Pi is not supported.");
+@@ -48,6 +52,8 @@ export function serializeHerdrPiLaunch(launch: ChildSessionLaunch): { args: stri
+ 	if (!resources || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(resources.agent) || resources.skills?.some((name) => !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(name)) || resources.toolCeiling?.some((name) => !/^[A-Za-z0-9_-]{1,64}$/u.test(name)) || (resources.reads !== undefined && resources.reads !== false && resources.reads.some((read) => typeof read !== "string" || Buffer.byteLength(read) > 4096))) throw new Error("Pane-native remote resources require bounded logical agent, skill, tool, and read names.");
+ 	if (resources.acceptancePrompt !== undefined && Buffer.byteLength(resources.acceptancePrompt) > HERDR_PI_MAX_ACCEPTANCE_PROMPT_BYTES) throw new Error(`A placed Pi child's acceptance instructions exceed ${HERDR_PI_MAX_ACCEPTANCE_PROMPT_BYTES} bytes; shorten the acceptance criteria or remove machine placement.`);
+ 	const args: string[] = [];
++	const localSessionFile = localRexSessionFile(launch);
++	if (localSessionFile) args.push("--session", localSessionFile);
+ 	if (launch.noSkills) args.push("--no-skills", "--no-prompt-templates");
+ 	if (launch.noContextFiles) args.push("--no-context-files");
+ 	if (launch.model) args.push("--model", launch.model);
+@@ -85,6 +91,7 @@ export class HerdrPiSession<C extends PlacementSockets = PlacementSockets> imple
+ 	readonly #listeners = new Set<(event: ChildSessionEvent) => void>(); #messages: AgentMessage[] = []; #sequence = 0; #disposed = false; #aborted = false; #initialGit?: HerdrRemoteGitStatus; #finalGit?: HerdrRemoteGitStatus;
+ 	readonly #operations = new Map<string, { resolve(): void; reject(error: Error): void; accepted: boolean; settled: boolean }>();
+ 	bridgeForward: { close(): Promise<void> }; bridge: BridgeChannel; readonly requestedTools: string[] | undefined; readonly model: string | undefined; #evidenceCursor = 0; #reconnecting?: Promise<void>; #reconnectFactory?: () => Promise<void>; #reconnectFailure?: Error;
++	localSessionClaim?: LocalRexSessionClaim;
+ 	#replyTimer?: NodeJS.Timeout; readonly #repliesInFlight = new Set<string>(); readonly supervisorDir: string | undefined; readonly runtime: ChildRuntimeConfig; readonly owner: PlacedRunOwner<C>;
+ 	constructor(owner: PlacedRunOwner<C>, bridgeForward: { close(): Promise<void> }, bridge: BridgeChannel, requestedTools: string[] | undefined, model: string | undefined, runtime: ChildRuntimeConfig, initialGit?: HerdrRemoteGitStatus) { this.owner = owner; this.bridgeForward = bridgeForward; this.bridge = bridge; this.requestedTools = requestedTools; this.model = model; this.runtime = runtime; this.supervisorDir = runtime.supervisorChannelDir; this.#initialGit = initialGit; bridge.adopt((frame) => this.#frame(frame)); if (this.supervisorDir) { this.#replyTimer = setInterval(() => this.#deliverSupervisorReplies(this.supervisorDir!), 50); this.#replyTimer.unref?.(); } }
+ 	// Runs on a timer, where a throw or an unhandled rejection exits Pi. A reply that can't be read or delivered stays
+@@ -106,8 +113,8 @@ export class HerdrPiSession<C extends PlacementSockets = PlacementSockets> imple
+ 	async #operation(operation: string, text?: string, supervisorId?: string, supervisorError?: string): Promise<void> { const requestId = `${++this.#sequence}_${randomBytes(5).toString("hex")}`; let completion: Promise<void> = Promise.resolve(); if (operation === "prompt") completion = new Promise<void>((resolve, reject) => this.#operations.set(requestId, { resolve, reject, accepted: false, settled: false })); try { await Promise.race([this.bridge.prepare(requestId, operation, text, supervisorId, supervisorError), this.bridge.failure]); await this.host.prompt(this.connection, this.identity, `/pi-subagents-bridge ${requestId}`, operation === "abort" ? {} : { stopped: () => this.#aborted || this.#disposed }); await completion; } catch (error) { if (operation === "prompt" && this.bridge.failed) { await this.reconnect(); await completion; return; } const pending = this.#operations.get(requestId); if (pending) pending.settled = true; throw error; } finally { if (operation === "prompt") this.#operations.delete(requestId); } }
+ 	subscribe(listener: (event: ChildSessionEvent) => void) { this.#listeners.add(listener); return () => this.#listeners.delete(listener); }
+ 	prompt(text: string) { return this.#operation("prompt", text); } steer(text: string) { return this.#operation("steer", text); } followUp(text: string) { return this.#operation("follow-up", text); } async abort() { this.#aborted = true; await this.#operation("abort"); }
+-	async dispose() { if (this.#disposed) return; this.#disposed = true; if (this.#replyTimer) clearInterval(this.#replyTimer); this.bridge.close(); await this.bridgeForward.close(); await this.owner.cleanup(this.#aborted); }
+-	get messages() { return this.#messages; } get sessionFile() { return undefined; } get sessionId() { return this.identity.nativeSessionId; } get modelId() { return this.model; }
++	async dispose() { if (this.#disposed) return; this.#disposed = true; if (this.#replyTimer) clearInterval(this.#replyTimer); this.bridge.close(); await this.bridgeForward.close(); await this.owner.cleanup(this.#aborted); if (this.#aborted) this.localSessionClaim?.lease.release(); }
++	get messages() { return this.#messages; } get sessionFile(): string | undefined { return this.localSessionClaim?.file; } get sessionId() { return this.identity.nativeSessionId; } get modelId() { return this.model; }
+ 	get machineEvidence() { return { provider: this.owner.machine.provider, machineId: this.identity.machineId, ...(this.#initialGit ? { initial: this.#initialGit } : {}), ...(this.#finalGit ? { final: this.#finalGit } : {}) }; }
+ 	get placementSnapshot() { return this.owner.snapshot; }
+ }
+@@ -150,10 +157,17 @@ export async function createRexPiSession(launch: ChildSessionLaunch): Promise<Ch
+ 
+ async function startPlacedPiSession<C extends PlacementSockets>(launch: ChildSessionLaunch, owner: PlacedRunOwner<C>, policy: ReturnType<typeof serializeHerdrPiLaunch>): Promise<ChildSession> {
+ 	const machine = owner.machine, runId = owner.runId, runtimeDir = owner.runtimeDir, connection = owner.connection;
++	let claim: LocalRexSessionClaim | undefined;
+ 	try {
++		claim = claimLocalRexSession(launch);
++		claim?.lease.updateWriter({ state: "spawning" });
+ 		let reconnectSession: { reconnect(): Promise<void> } | undefined; const agentName = `pi-${runId.slice(-20)}`;
+ 		const { owned, terminalId } = await owner.launch({ kind: "pi", name: agentName, args: policy.args, environment: { [HERDR_PI_MODE_ENV]: "1", [HERDR_PI_RUN_ENV]: runId, [HERDR_PI_RUNTIME_DIR_ENV]: runtimeDir } }, () => owner.subscribe(() => {}, () => void reconnectSession?.reconnect()));
+-		const manifest = await discoverPlacedBridgeManifest(owner.access, runId, runtimeDir, "The placed Pi did not start the pi-subagents bridge, so its pane was closed. Start pi in a new pane on that machine to see why: it may wait on a prompt (such as a macOS folder-access prompt for the terminal app), exit at startup, or not load the same pi-subagents version as an extension."); if (manifest.protocol !== HERDR_PI_PROTOCOL || manifest.packageVersion !== packageJson.version) throw new Error(`Remote pi-subagents bridge version mismatch (remote ${manifest.packageVersion}, local ${packageJson.version}).`);
++		const manifest = await discoverPlacedBridgeManifest(owner.access, runId, runtimeDir, "The placed Pi did not start the pi-subagents bridge, so its pane was closed. Start pi in a new pane on that machine to see why: it may wait on a prompt (such as a macOS folder-access prompt for the terminal app), exit at startup, or not load the same pi-subagents version as an extension."); if (claim) {
++			if (!manifest.pid) throw new Error("Local Rex bridge did not identify its writer process.");
++			claim.lease.updateWriter({ state: "running", pid: manifest.pid });
++		}
++		if (manifest.protocol !== HERDR_PI_PROTOCOL || manifest.packageVersion !== packageJson.version) throw new Error(`Remote pi-subagents bridge version mismatch (remote ${manifest.packageVersion}, local ${packageJson.version}).`);
+ 		const bridgeForward = await connection.forwardRemoteSocket(manifest.socketPath, "bridge"); const bridge = new BridgeChannel(bridgeForward.socketPath, runId);
+ 		const ready = await waitForReadyBridgeFrame(bridge, 15_000, "Remote Pi bridge handshake timed out.");
+ 		if (ready.packageVersion !== packageJson.version || ready.nativeSessionId !== manifest.nativeSessionId || ready.cwd !== machine.cwd) throw new Error("Remote Pi bridge handshake identity mismatch.");
+@@ -164,10 +178,17 @@ async function startPlacedPiSession<C extends PlacementSockets>(launch: ChildSes
+ 		const missingRequired = (launch.runtime.requiredTools ?? []).filter((tool) => !(configured.tools as unknown[]).includes(tool));
+ 		if (missingRequired.length) throw new Error(`Remote Pi agent '${policy.resources.agent}' did not activate required tools: ${missingRequired.join(", ")}.`);
+ 		if (launch.model && configured.model !== launch.model.split(":")[0]) throw new Error(`Remote Pi model '${launch.model}' did not resolve to the requested provider/model.`);
++		claim?.acknowledge(ready.nativeSessionId, ready.sessionFile, configured.contractDigest);
+ 		const identity: HerdrRunIdentity = { runId, machineId: machine.id, target: editsLocalDisk(machine) ? machine.id : machine.target, session: owner.host.sessionOf(connection), workspaceId: owned.workspaceId, tabId: owned.tabId, paneId: owned.paneId, terminalId, agentName, nativeSessionId: manifest.nativeSessionId, cwd: machine.cwd, runtimeDir };
+ 		owner.journal(identity);
+-		const session = new HerdrPiSession(owner, bridgeForward, bridge, (configured.tools as string[] | undefined), typeof ready.model === "string" ? ready.model : undefined, launch.runtime, ready.initialGit as HerdrRemoteGitStatus | undefined); reconnectSession = session; session.armReconnect(() => reconnectHerdrPiSession(session, launch)); return session;
+-	} catch (error) { await owner.cleanup(); throw error; }
++		const session = new HerdrPiSession(owner, bridgeForward, bridge, (configured.tools as string[] | undefined), typeof ready.model === "string" ? ready.model : undefined, launch.runtime, ready.initialGit as HerdrRemoteGitStatus | undefined); session.localSessionClaim = claim;
++		reconnectSession = session; session.armReconnect(() => reconnectHerdrPiSession(session, launch)); return session;
++	} catch (error) {
++		// Only release after the exact newly allocated pane was closed successfully.
++		await owner.cleanup();
++		claim?.lease.release();
++		throw error;
++	}
+ }
+ 
+ function createPlacedPiSession(launch: ChildSessionLaunch): Promise<ChildSession> { return launch.machine?.provider === "rex" ? createRexPiSession(launch) : createHerdrPiSession(launch); }
+diff --git a/src/runs/shared/placed-run-owner.ts b/src/runs/shared/placed-run-owner.ts
+index a498aef5..2f416dee 100644
+--- a/src/runs/shared/placed-run-owner.ts
++++ b/src/runs/shared/placed-run-owner.ts
+@@ -6,7 +6,7 @@ import type { HerdrRunIdentity, HerdrRunSnapshot } from "./herdr-placed-run.ts";
+ import type { PlacementCommandOptions, PlacementLaunchRequest, PlacementMachineAccess, PlacementOwnedPane, PlacementPaneHost, PlacementSockets, PlacementStartOptions } from "./placement-host.ts";
+ import { getAgentDir } from "../../shared/utils.ts";
+ 
+-export interface PlacedBridgeManifest { socketPath: string; nativeSessionId: string; packageVersion: string; protocol: number }
++export interface PlacedBridgeManifest { pid?: number; socketPath: string; nativeSessionId: string; packageVersion: string; protocol: number }
+ /** Prints `$1/manifest.json` when it is a regular file, never through a symlink. */
+ export const PLACED_MANIFEST_READ_SCRIPT = 'p="$1/manifest.json"; test -f "$p" && test ! -L "$p" && cat "$p"';
+ 
+@@ -21,7 +21,7 @@ export async function discoverPlacedBridgeManifest(access: PlacementMachineAcces
+ 			let value: unknown; try { value = JSON.parse(result.stdout) as unknown; } catch { throw new Error("Remote bridge manifest is malformed."); }
+ 			const p = value as Record<string, unknown>;
+ 			if (p.runId !== runId || typeof p.socketPath !== "string" || path.posix.dirname(p.socketPath) !== runtimeDir || typeof p.nativeSessionId !== "string" || typeof p.packageVersion !== "string" || typeof p.protocol !== "number") throw new Error("Remote bridge manifest identity is incomplete or outside its owned runtime directory.");
+-			return { socketPath: p.socketPath, nativeSessionId: p.nativeSessionId, packageVersion: p.packageVersion, protocol: p.protocol };
++			return { socketPath: p.socketPath, nativeSessionId: p.nativeSessionId, packageVersion: p.packageVersion, protocol: p.protocol, ...(Number.isSafeInteger(p.pid) && (p.pid as number) > 0 ? { pid: p.pid as number } : {}) };
+ 		}
+ 		if (Date.now() >= deadline) throw new Error(missing);
+ 		await new Promise((resolve) => setTimeout(resolve, 50));
+diff --git a/src/runs/shared/rex-session-restore.ts b/src/runs/shared/rex-session-restore.ts
+new file mode 100644
+index 00000000..1cb2c269
+--- /dev/null
++++ b/src/runs/shared/rex-session-restore.ts
+@@ -0,0 +1,89 @@
++/** Local Rex restoration uses Pi's canonical transcript, never the terminal or bridge replay. */
++import { createHash } from "node:crypto";
++import * as fs from "node:fs";
++import * as path from "node:path";
++import type { ChildSessionLaunch } from "./child-session.ts";
++import { acquireSessionLease, type SessionLeaseHandle } from "./session-lease.ts";
++import { getAgentDir } from "../../shared/utils.ts";
++
++export interface RexSessionRecord {
++	version: 1;
++	parentSessionId: string;
++	cwd: string;
++	resourcesDigest: string;
++	nativeSessionId?: string;
++	contractDigest?: string;
++}
++export const rexSessionRecordPath = (file: string) => `${file}.rex-owner.json`;
++export const isLocalRexLaunch = (launch: ChildSessionLaunch) => launch.machine?.provider === "rex" && launch.machine.id === "local";
++export const rexContractDigest = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
++
++function readRecord(file: string): RexSessionRecord {
++	const recordPath = rexSessionRecordPath(file);
++	const stat = fs.lstatSync(recordPath);
++	if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 16 * 1024) throw new Error("Invalid local Rex ownership record.");
++	const record = JSON.parse(fs.readFileSync(recordPath, "utf8")) as RexSessionRecord;
++	if (record.version !== 1 || typeof record.parentSessionId !== "string" || !record.parentSessionId || typeof record.cwd !== "string" || !path.isAbsolute(record.cwd) || !/^[a-f0-9]{64}$/.test(record.resourcesDigest)) throw new Error("Invalid local Rex ownership record.");
++	return record;
++}
++
++export function localRexSessionFile(launch: ChildSessionLaunch): string | undefined {
++	if (!isLocalRexLaunch(launch)) return undefined;
++	const file = launch.storage.kind === "file" ? launch.storage.sessionFile : launch.storage.kind === "dir" ? path.join(launch.storage.sessionDir, "session.jsonl") : undefined;
++	if (!file) return undefined;
++	if (!path.isAbsolute(file)) throw new Error("Local Rex session path must be absolute.");
++	// Canonicalize the directory as well as existing transcripts, so aliases cannot get separate leases.
++	return fs.existsSync(file) ? fs.realpathSync(file) : path.join(fs.realpathSync(path.dirname(file)), path.basename(file));
++}
++
++function expectedRecord(launch: ChildSessionLaunch): RexSessionRecord {
++	const parentSessionId = launch.runtime.orchestratorSessionId;
++	if (!parentSessionId) throw new Error("Persistent local Rex workers require an owning parent session.");
++	return { version: 1, parentSessionId, cwd: fs.realpathSync(launch.machine?.cwd ?? launch.cwd), resourcesDigest: rexContractDigest({ resources: launch.remoteResources, model: launch.model, noSkills: launch.noSkills, noContextFiles: launch.noContextFiles }) };
++}
++
++/** Read-only preflight. Arbitrary transcripts/forks and foreign parents cannot be adopted. */
++export function validateLocalRexRestore(launch: ChildSessionLaunch, file: string): RexSessionRecord {
++	const expected = expectedRecord(launch);
++	const record = readRecord(file);
++	if (record.parentSessionId !== expected.parentSessionId || record.cwd !== expected.cwd || record.resourcesDigest !== expected.resourcesDigest) throw new Error("Local Rex restore refused: parent, workspace, or launch contract changed.");
++	if (!record.nativeSessionId || !record.contractDigest) throw new Error("Local Rex session has no acknowledged worker identity; start fresh after reconciling the failed launch.");
++	const fd = fs.openSync(file, "r");
++	try {
++		const buffer = Buffer.alloc(16 * 1024);
++		const bytes = fs.readSync(fd, buffer, 0, buffer.length, 0);
++		const text = buffer.toString("utf8", 0, bytes), end = text.indexOf("\n");
++		if (end < 0) throw new Error("Local Rex transcript header is missing or too large.");
++		const header = JSON.parse(text.slice(0, end));
++		if (header.type !== "session" || header.id !== record.nativeSessionId || fs.realpathSync(header.cwd) !== record.cwd) throw new Error("Local Rex transcript identity does not match its ownership record.");
++	} finally { fs.closeSync(fd); }
++	return record;
++}
++
++export interface LocalRexSessionClaim {
++	file: string;
++	record: RexSessionRecord;
++	lease: SessionLeaseHandle;
++	acknowledge(nativeSessionId: unknown, sessionFile: unknown, contractDigest: unknown): void;
++}
++
++/** Claim before opening a tab. A retained idle Pi is still a writer: its lease is not released. */
++export function claimLocalRexSession(launch: ChildSessionLaunch): LocalRexSessionClaim | undefined {
++	const file = localRexSessionFile(launch);
++	if (!file) return undefined;
++	const exists = fs.existsSync(file);
++	const record = exists ? validateLocalRexRestore(launch, file) : expectedRecord(launch);
++	const recordPath = rexSessionRecordPath(file);
++	if (!exists) {
++		// wx also refuses orphaned/ambiguous failed launches rather than silently taking them over.
++		fs.writeFileSync(recordPath, JSON.stringify(record), { mode: 0o600, flag: "wx" });
++	}
++	const lease = acquireSessionLease({ sessionFile: recordPath, runId: launch.runtime.runId ?? "rex-worker", sourceRunId: launch.runtime.runId ?? "rex-worker", parentSessionId: record.parentSessionId }, { rootDir: path.join(getAgentDir(), "pi-subagents", "rex-session-leases") });
++	return { file, record, lease, acknowledge(nativeSessionId, sessionFile, contractDigest) {
++		if (typeof nativeSessionId !== "string" || typeof sessionFile !== "string" || path.resolve(sessionFile) !== file || typeof contractDigest !== "string" || !/^[a-f0-9]{64}$/.test(contractDigest)) throw new Error("Local Rex worker did not acknowledge its transcript and contract.");
++		if (exists && (record.nativeSessionId !== nativeSessionId || record.contractDigest !== contractDigest)) throw new Error("Local Rex restored worker identity or resolved contract changed.");
++		record.nativeSessionId = nativeSessionId;
++		record.contractDigest = contractDigest;
++		fs.writeFileSync(recordPath, JSON.stringify(record), { mode: 0o600 });
++	} };
++}
+diff --git a/src/shared/types.ts b/src/shared/types.ts
+index 38d49ebf..f5e40376 100644
+--- a/src/shared/types.ts
++++ b/src/shared/types.ts
+@@ -835,6 +835,8 @@ export interface RunFanoutRejection extends RunFanoutBudgetSnapshot {
+ }
+ 
+ export interface SteeringRecoveryDescriptor {
++	/** Retain local Rex placement even if the role default changes before revival. */
++	localRex?: true;
+ 	/** Captured response identity authority; absence means no declared aliases on revival. */
+ 	modelResponseAliases?: Record<string, string[]>;
+ 	version: 1;
+diff --git a/test/unit/async-resume.test.ts b/test/unit/async-resume.test.ts
+index 272aa5fc..674561da 100644
+--- a/test/unit/async-resume.test.ts
++++ b/test/unit/async-resume.test.ts
+@@ -532,6 +532,10 @@ describe("async resume lookup", () => {
+ 			assert.deepEqual(valid.recoveryDescriptor?.extensionBindings, { "shepherd.dispatch/1": { role: "coder" } });
+ 			assert.deepEqual(valid.recoveryDescriptor?.requiredExtensions, [{ id: "provider", path: path.join(root, "provider.mjs") }]);
+ 			assert.ok(Object.isFrozen(valid.recoveryDescriptor?.requiredExtensions));
++			writeJson(recoveryDescriptorPath(path.dirname(asyncDir), path.basename(asyncDir)), { ...descriptor, localRex: true });
++			assert.equal(resolveAsyncResumeTarget({ id: "run-descriptor" }, { asyncDirRoot: asyncRoot, resultsDir }).recoveryDescriptor?.localRex, true);
++			writeJson(recoveryDescriptorPath(path.dirname(asyncDir), path.basename(asyncDir)), { ...descriptor, localRex: "local" });
++			assert.throws(() => resolveAsyncResumeTarget({ id: "run-descriptor" }, { asyncDirRoot: asyncRoot, resultsDir }), /Invalid localRex/);
+ 			const currentAgent = {
+ 				name: "worker", description: "Current", systemPrompt: "Current", systemPromptMode: "replace",
+ 				inheritProjectContext: false, inheritGlobalContext: false, inheritSkills: false,
+diff --git a/test/unit/rex-restore-smoke.test.ts b/test/unit/rex-restore-smoke.test.ts
+new file mode 100644
+index 00000000..aef17852
+--- /dev/null
++++ b/test/unit/rex-restore-smoke.test.ts
+@@ -0,0 +1,97 @@
++import assert from "node:assert/strict";
++import { spawn, spawnSync } from "node:child_process";
++import * as fs from "node:fs";
++import * as http from "node:http";
++import * as os from "node:os";
++import * as path from "node:path";
++import { test } from "node:test";
++import { fileURLToPath } from "node:url";
++import type { ChildSessionLaunch } from "../../src/runs/shared/child-session.ts";
++import { createPlacementAwareChildSessionFactory, HerdrPiSession } from "../../src/runs/shared/herdr-placed-run.ts";
++import { REX_BUNDLE_BIN, rexCommandEnv } from "../../src/runs/shared/rex-machine.ts";
++
++// Opt-in real process/terminal test. Model responses are local deterministic SSE, not a reasoning evaluation.
++// No operator configuration, credentials, session, Rex server or installed package is modified.
++const enabled = process.env.PI_SUBAGENTS_REX_RESTORE_SMOKE === "1";
++const realHome = os.userInfo().homedir;
++const rexBin = path.join(realHome, REX_BUNDLE_BIN);
++const piBin = enabled ? spawnSync("/bin/sh", ["-c", "command -v pi"], { encoding: "utf8" }).stdout.trim() : "";
++const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
++
++test("real Pi in private Rex restores its native history and refuses a live duplicate", { skip: !enabled ? "set PI_SUBAGENTS_REX_RESTORE_SMOKE=1" : !fs.existsSync(rexBin) || !piBin ? "Rex/Pi unavailable" : false, timeout: 120_000 }, async () => {
++	const scratch = fs.realpathSync(fs.mkdtempSync("/tmp/rxr."));
++	const server = `unix://${path.join(scratch, "s.sock")}`;
++	const env = { ...rexCommandEnv(), HOME: realHome };
++	for (const key of Object.keys(env)) if (key.startsWith("PI_") || key.startsWith("HERDR_")) delete env[key];
++	fs.writeFileSync(path.join(scratch, "config.lua"), "");
++	const rex = (args: string[]) => spawnSync(rexBin, ["--autostart=false", "-S", server, ...args], { encoding: "utf8", env, timeout: 10_000 });
++	const rexServer = spawn(rexBin, ["--autostart=false", "server", "run", "--listen", server, "--state-dir", path.join(scratch, "state"), "--config", path.join(scratch, "config.lua")], { env, stdio: "ignore" });
++	const requests: Array<{ messages: unknown[]; tools?: unknown[] }> = [];
++	const endpoint = http.createServer((req, res) => {
++		let body = "";
++		req.on("data", chunk => body += chunk);
++		req.on("end", () => {
++			requests.push(JSON.parse(body));
++			res.writeHead(200, { "Content-Type": "text/event-stream" });
++			const base = { id: "fixture", object: "chat.completion.chunk", created: 1, model: "fixture" };
++			res.write(`data: ${JSON.stringify({ ...base, choices: [{ index: 0, delta: { role: "assistant", content: requests.length === 1 ? "first-native-answer-7439" : "restored-native-answer-7439" }, finish_reason: null }] })}\n\n`);
++			res.write(`data: ${JSON.stringify({ ...base, choices: [{ index: 0, delta: {}, finish_reason: "stop" }], usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 } })}\n\n`);
++			res.end("data: [DONE]\n\n");
++		});
++	});
++	await new Promise<void>(resolve => endpoint.listen(0, "127.0.0.1", resolve));
++	const address = endpoint.address(); assert.ok(address && typeof address !== "string");
++	const previous = process.env.PI_SUBAGENT_PI_BINARY;
++	const children: HerdrPiSession[] = [];
++	try {
++		for (let i = 0; i < 100 && !fs.existsSync(path.join(scratch, "s.sock")); i++) await new Promise(resolve => setTimeout(resolve, 50));
++		const created = rex(["new", "restore-parent", "--json", "--shell=none", "--", "/bin/sleep", "180"]);
++		assert.equal(created.status, 0, created.stderr);
++		const session: string = JSON.parse(created.stdout).session_id;
++		const project = path.join(scratch, "project"), agentDir = path.join(scratch, "agent");
++		fs.mkdirSync(path.join(project, ".pi", "agents"), { recursive: true }); fs.mkdirSync(agentDir);
++		fs.writeFileSync(path.join(project, ".pi", "agents", "restore-test.md"), "---\nname: restore-test\ndescription: Test-only worker\ntools: read\n---\nAnswer briefly.\n");
++		fs.writeFileSync(path.join(agentDir, "models.json"), JSON.stringify({ providers: { fixture: { baseUrl: `http://127.0.0.1:${address.port}/v1`, api: "openai-completions", apiKey: "non-secret-local-fixture", models: [{ id: "fixture", contextWindow: 32000, maxTokens: 1024 }] } } }));
++		fs.writeFileSync(path.join(agentDir, "settings.json"), JSON.stringify({ packages: [], extensions: [], skills: [], checkForUpdates: false }));
++		const wrapper = path.join(scratch, "pi");
++		// --approve applies only to this generated fixture, not to managed production launches.
++		fs.writeFileSync(wrapper, `#!/bin/sh\nexport PI_CODING_AGENT_DIR=${JSON.stringify(agentDir)}\nexec ${JSON.stringify(piBin)} --approve -ne -e ${JSON.stringify(path.join(root, "index.ts"))} "$@"\n`, { mode: 0o700 });
++		process.env.PI_SUBAGENT_PI_BINARY = wrapper;
++		const file = path.join(project, "worker.jsonl");
++		const launch: ChildSessionLaunch = { cwd: project, machine: { provider: "rex", id: "local", session, server, cwd: project }, remoteResources: { agent: "restore-test" }, storage: { kind: "file", sessionFile: file }, extensionPaths: [], ambientExtensions: true, hooks: [], noSkills: true, noContextFiles: true, model: "fixture/fixture", runtime: { runId: "restore-first", orchestratorSessionId: "restore-parent", agent: "restore-test", childIndex: 0, fanoutChild: false, depth: 1, maxDepth: 1, inheritProjectContext: true, inheritGlobalContext: true, inheritSkills: false, fast: false, waitTool: { enabled: true } } };
++		const factory = createPlacementAwareChildSessionFactory({ create: async () => { throw new Error("must place in Rex"); }, dispose: async () => {} });
++		const first = await factory.create(launch); assert.ok(first instanceof HerdrPiSession); children.push(first);
++		assert.equal(first.sessionFile, file);
++		const visible = JSON.parse(rex(["session", "inspect", session, "--json"]).stdout);
++		assert.notEqual(visible.active_window_id, first.identity.tabId);
++		await first.prompt("Remember native-history-7439.");
++		assert.equal(requests.length, 1);
++		const transcript = fs.readFileSync(file, "utf8"); assert.match(transcript, /first-native-answer-7439/);
++		const follow = { ...launch, runtime: { ...launch.runtime, runId: "restore-second" } };
++		await assert.rejects(factory.create(follow), /already owned/);
++		assert.equal(requests.length, 1, "duplicate claim must not dispatch a task");
++		await first.abort(); await first.dispose();
++		assert.equal(rex(["block", "inspect", "-s", session, first.identity.paneId]).status, 3);
++		const restored = await factory.create(follow); assert.ok(restored instanceof HerdrPiSession); children.push(restored);
++		assert.equal(restored.sessionId, first.sessionId);
++		assert.equal(restored.sessionFile, file);
++		assert.notEqual(restored.identity.paneId, first.identity.paneId);
++		await restored.prompt("Continue from the stored conversation, not a replayed assignment.");
++		assert.equal(requests.length, 2);
++		assert.deepEqual(requests[1].messages.slice(0, requests[0].messages.length), requests[0].messages, "original model context prefix must not change");
++		assert.deepEqual(requests[1].tools, requests[0].tools, "tool definitions and order must not change");
++		assert.match(JSON.stringify(requests[1].messages), /native-history-7439/);
++		assert.match(JSON.stringify(requests[1].messages), /first-native-answer-7439/);
++		assert.match(fs.readFileSync(file, "utf8"), /restored-native-answer-7439/);
++		assert.equal(fs.readFileSync(file, "utf8").split('"type":"session"').length - 1, 1);
++		await restored.abort(); await restored.dispose();
++		assert.equal(rex(["block", "inspect", "-s", session, restored.identity.paneId]).status, 3);
++		console.log("[rex-restore] real Pi: same native identity, original history sent once, background tab, duplicate rejected, both panes confirmed closed");
++	} finally {
++		for (const child of children) { await child.abort().catch(() => {}); await child.dispose().catch(() => {}); }
++		if (previous === undefined) delete process.env.PI_SUBAGENT_PI_BINARY; else process.env.PI_SUBAGENT_PI_BINARY = previous;
++		endpoint.closeAllConnections(); await new Promise<void>(resolve => endpoint.close(() => resolve()));
++		if (rexServer.exitCode === null) { rexServer.kill("SIGTERM"); await new Promise<void>(resolve => { const timer = setTimeout(() => { rexServer.kill("SIGKILL"); resolve(); }, 3000); rexServer.once("exit", () => { clearTimeout(timer); resolve(); }); }); }
++		fs.rmSync(scratch, { recursive: true, force: true });
++	}
++});
+diff --git a/test/unit/rex-session-restore.test.ts b/test/unit/rex-session-restore.test.ts
+new file mode 100644
+index 00000000..d57f049e
+--- /dev/null
++++ b/test/unit/rex-session-restore.test.ts
+@@ -0,0 +1,95 @@
++import assert from "node:assert/strict";
++import * as fs from "node:fs";
++import * as os from "node:os";
++import * as path from "node:path";
++import { afterEach, test } from "node:test";
++import type { ChildSessionLaunch } from "../../src/runs/shared/child-session.ts";
++import { claimLocalRexSession, localRexSessionFile, rexContractDigest, rexSessionRecordPath, validateLocalRexRestore } from "../../src/runs/shared/rex-session-restore.ts";
++import { serializeHerdrPiLaunch } from "../../src/runs/shared/herdr-placed-run.ts";
++
++const roots: string[] = [];
++const leases: Array<{ release(): boolean }> = [];
++afterEach(() => { for (const lease of leases.splice(0)) lease.release(); for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }); });
++function fixture() {
++	const cwd = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "rex-restore-test-"))); roots.push(cwd);
++	const file = path.join(cwd, "session.jsonl");
++	const launch: ChildSessionLaunch = {
++		cwd, machine: { provider: "rex", id: "local", session: "session:test", cwd },
++		remoteResources: { agent: "worker", toolCeiling: ["read"] }, storage: { kind: "file", sessionFile: file },
++		extensionPaths: [], ambientExtensions: true, hooks: [], noSkills: true, noContextFiles: true,
++		model: "provider/model", runtime: { runId: "first", orchestratorSessionId: "parent", agent: "worker", childIndex: 0, fanoutChild: false, depth: 1, maxDepth: 1, inheritProjectContext: true, inheritGlobalContext: true, inheritSkills: false, fast: false, waitTool: { enabled: true } },
++	};
++	const create = () => { const claim = claimLocalRexSession(launch)!; leases.push(claim.lease); return claim; };
++	const persist = () => fs.writeFileSync(file, JSON.stringify({ type: "session", version: 3, id: "native-one", cwd }) + "\n");
++	return { cwd, file, launch, create, persist };
++}
++
++test("persistent local launch names the exact transcript without changing remote launches", () => {
++	const f = fixture();
++	assert.deepEqual(serializeHerdrPiLaunch(f.launch).args, ["--session", f.file, "--no-skills", "--no-prompt-templates", "--no-context-files", "--model", "provider/model"]);
++	assert.equal(localRexSessionFile({ ...f.launch, storage: { kind: "dir", sessionDir: f.cwd } }), f.file);
++	assert.equal(localRexSessionFile({ ...f.launch, storage: { kind: "memory" } }), undefined);
++	assert.equal(localRexSessionFile({ ...f.launch, machine: { provider: "rex", id: "remote", target: "remote.example", cwd: f.cwd } }), undefined);
++});
++
++test("restores acknowledged identity and preserves transcript bytes", () => {
++	const f = fixture(), claim = f.create(); f.persist();
++	const digest = rexContractDigest({ tools: ["read"], prompt: "worker" });
++	claim.acknowledge("native-one", f.file, digest);
++	const before = fs.readFileSync(f.file);
++	claim.lease.release();
++	const restored = claimLocalRexSession({ ...f.launch, runtime: { ...f.launch.runtime, runId: "second" } })!;
++	leases.push(restored.lease);
++	restored.acknowledge("native-one", f.file, digest);
++	assert.equal(restored.record.nativeSessionId, "native-one");
++	assert.deepEqual(fs.readFileSync(f.file), before);
++});
++
++test("live owner, including a retained idle Pi, blocks a second writer", () => {
++	const f = fixture(), claim = f.create(); f.persist(); claim.acknowledge("native-one", f.file, rexContractDigest("contract"));
++	claim.lease.updateWriter({ state: "running", pid: process.pid });
++	assert.throws(() => claimLocalRexSession(f.launch), /already owned/);
++});
++
++test("foreign parent and changed cwd/model/tools are refused before launch", () => {
++	const f = fixture(), claim = f.create(); f.persist(); claim.acknowledge("native-one", f.file, rexContractDigest("contract"));
++	for (const launch of [
++		{ ...f.launch, runtime: { ...f.launch.runtime, orchestratorSessionId: "other-parent" } },
++		{ ...f.launch, machine: { ...f.launch.machine!, cwd: os.tmpdir() } },
++		{ ...f.launch, model: "provider/other" },
++		{ ...f.launch, remoteResources: { agent: "worker", toolCeiling: ["read", "write"] } },
++	]) assert.throws(() => serializeHerdrPiLaunch(launch), /parent, workspace, or launch contract changed/);
++});
++
++test("forks, unacknowledged launches and corrupt headers cannot be restored", () => {
++	const f = fixture(); f.persist();
++	assert.throws(() => serializeHerdrPiLaunch(f.launch), /ENOENT/);
++	fs.unlinkSync(f.file);
++	const claim = f.create(); f.persist();
++	assert.throws(() => serializeHerdrPiLaunch(f.launch), /no acknowledged worker identity/);
++	claim.acknowledge("native-one", f.file, rexContractDigest("contract"));
++	fs.writeFileSync(f.file, JSON.stringify({ type: "session", id: "different", cwd: f.cwd }) + "\n");
++	assert.throws(() => validateLocalRexRestore(f.launch, f.file), /transcript identity/);
++});
++
++test("restored bridge must acknowledge the original session and resolved contract", () => {
++	const f = fixture(), claim = f.create(); f.persist(); claim.acknowledge("native-one", f.file, rexContractDigest("contract")); claim.lease.release();
++	const restored = claimLocalRexSession(f.launch)!; leases.push(restored.lease);
++	assert.throws(() => restored.acknowledge("native-two", f.file, rexContractDigest("contract")), /identity or resolved contract changed/);
++	assert.throws(() => restored.acknowledge("native-one", f.file, rexContractDigest("changed role prompt")), /identity or resolved contract changed/);
++	assert.throws(() => restored.acknowledge("native-one", path.join(f.cwd, "other.jsonl"), rexContractDigest("contract")), /did not acknowledge/);
++});
++
++test("symlink aliases use the same lease; symlinked ownership records are refused", () => {
++	const f = fixture(), claim = f.create(); f.persist(); claim.acknowledge("native-one", f.file, rexContractDigest("contract"));
++	const alias = path.join(f.cwd, "alias.jsonl"); fs.symlinkSync(f.file, alias);
++	assert.throws(() => claimLocalRexSession({ ...f.launch, storage: { kind: "file", sessionFile: alias } }), /already owned/);
++	const original = rexSessionRecordPath(f.file), moved = original + ".saved";
++	fs.renameSync(original, moved); fs.symlinkSync(moved, original);
++	assert.throws(() => validateLocalRexRestore(f.launch, f.file), /Invalid local Rex ownership/);
++});
++
++test("remote transcript restore remains unsupported", () => {
++	const f = fixture(); f.persist();
++	assert.throws(() => serializeHerdrPiLaunch({ ...f.launch, machine: { provider: "rex", id: "remote", target: "remote.example", cwd: f.cwd } }), /does not support fork, resume, or revival/);
++});

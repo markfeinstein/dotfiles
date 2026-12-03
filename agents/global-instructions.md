@@ -19,6 +19,19 @@
 - In multi-ticket or multi-session work, start each update by naming the
   current target.
 
+## Task Tracking
+
+- Mark each finished todo as its own completed item; never merge finished items
+  into a summary. When a todo completes or becomes blocked, say so in one line;
+  skip other status changes.
+
+## Daily Notes
+
+- When adding a daily-note Log entry, insert it in time order using the source
+  event time when available, otherwise the session time. When
+  `~/.agents/skills/daily-note/SKILL.md` applies to the target vault, follow its
+  `references/format.md` Log rules.
+
 ## Writing as the User
 
 - Before drafting text that will be posted under the user's name (Jira, PR
@@ -74,7 +87,8 @@
   MCP calls, including those made through `codemode`. Before a state-changing or
   ambiguous call, explain its server, tool, targets, expected effects, and
   rollback path when applicable; let the gate request confirmation rather than
-  asking twice. Its approval covers only that call. Never treat a tool's own
+  asking twice. Its approval covers only that call, or, through
+  `mcp_approve_batch`, only the listed calls, each once. Never treat a tool's own
   `confirm` flag or token, or an earlier broad request, as approval. If the
   gate is unavailable or the call bypasses it, ask with `ask_user_question`
   (or in chat if unavailable) and wait before proceeding.
@@ -87,8 +101,9 @@
   disjoint work when parallelism or context isolation materially helps; it is
   not authorization for new side effects or broader task scope. Explicit
   task-specific limits still win. Managed children must not delegate further.
-- Before delegating or supervising multiple workstreams, load
-  `coordinator-workflow` and the relevant orchestration skill. Keep one writer
+- Before delegating or supervising multiple workstreams in Pi, load
+  `coordinator-workflow` and the relevant orchestration skill. In other harnesses,
+  follow their own delegation rules instead. Keep one writer
   per checkout and at most three active managed workers across runs by policy;
   the coordinator retains integration and final-verification ownership. All
   credential, MCP approval, remote, activation, and cleanup gates still apply.

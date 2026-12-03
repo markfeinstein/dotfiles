@@ -60,7 +60,7 @@ let
     powerlinePackageSource
     "npm:@aliou/pi-guardrails"
     (toString (pkgs.callPackage ../../packages/rpiv-ask-user-question.nix { }))
-    "npm:@juicesharp/rpiv-todo"
+    (toString (pkgs.callPackage ../../packages/rpiv-todo.nix { }))
     "git:github.com/earendil-works/pi-claude-code"
     "npm:pi-intercom"
     "npm:pi-sessions"
@@ -201,8 +201,9 @@ in
 
     subagentPackageSpec = lib.mkOption {
       type = lib.types.nonEmptyStr;
-      default = "npm:pi-subagents@0.89.0";
-      description = "Single pi-subagents package source; override with a patched local package instead of adding another copy";
+      default = toString pkgs.pi-subagents;
+      defaultText = lib.literalExpression "toString pkgs.pi-subagents";
+      description = "Single pi-subagents package source. The default builds the newest upstream release tag with nix/patches/pi-subagents applied; override it instead of adding another copy";
     };
 
     subagentConfig = lib.mkOption {
@@ -365,6 +366,8 @@ in
             promptGuidelines = [
               "Use todos for independently verifiable milestones, handoffs, or work likely to be interrupted. Skip them for short inspect-change-verify tasks."
               "Track the outcome, not each tool call. Keep at most one milestone in progress. Mark it complete only after verification; leave incomplete or failing work open."
+              "When marking a task in_progress, pass activeForm, a short present-continuous label such as 'running tests'."
+              "Before the final reply, reconcile the list: mark verified items completed and name any left open."
               "Before unrelated work, start a new session or reconcile the old list; clear it only after earlier tool calls have settled."
             ];
           };

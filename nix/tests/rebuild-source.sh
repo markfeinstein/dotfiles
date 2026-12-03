@@ -6,6 +6,7 @@
 set -euo pipefail
 
 rebuild=$1
+generated_rebuild=${2:-}
 root=$(cd "$(mktemp -d)" && pwd -P)
 export HOME="$root/home"
 mkdir -p "$HOME" "$root/bin"
@@ -53,6 +54,34 @@ expect() {
   printf 'ok %s\n' "$label"
 }
 
+test_generated_github_reference() {
+  local assignment actual expected='op://Homelab/GitHub Personal Access Token/credential'
+  [[ -x "$generated_rebuild" ]] || {
+    printf 'FAIL generated GitHub reference: missing rebuild executable\n' >&2
+    exit 1
+  }
+  assignment=$(awk '
+    /^if \[\[ -z "\$\{DOTFILES_NIX_GITHUB_TOKEN_REFERENCE\+x\}" \]\]; then$/,/^fi$/
+  ' "$generated_rebuild")
+  [[ -n "$assignment" ]] || {
+    printf 'FAIL generated GitHub reference: default assignment not found\n' >&2
+    exit 1
+  }
+  actual=$(env -u DOTFILES_NIX_GITHUB_TOKEN_REFERENCE "$BASH" -c \
+    "$assignment"$'\n''printf "%s" "$DOTFILES_NIX_GITHUB_TOKEN_REFERENCE"')
+  [[ "$actual" == "$expected" ]] || {
+    printf 'FAIL generated GitHub reference: expected <%s>, got <%s>\n' "$expected" "$actual" >&2
+    exit 1
+  }
+  actual=$(DOTFILES_NIX_GITHUB_TOKEN_REFERENCE='' "$BASH" -c \
+    "$assignment"$'\n''printf "%s" "$DOTFILES_NIX_GITHUB_TOKEN_REFERENCE"')
+  [[ -z "$actual" ]] || {
+    printf 'FAIL generated GitHub reference: explicit empty override was replaced\n' >&2
+    exit 1
+  }
+  printf 'ok generated GitHub reference preserves quoting and overrides\n'
+}
+
 test_lockfile_commit_subject() {
   local repo="$root/lockfile-only" marker="$root/pi-called" subject
   mkdir -p "$repo" "$root/commit-tmp"
@@ -65,7 +94,7 @@ test_lockfile_commit_subject() {
 
   (
     cd "$repo"
-    eval "$(awk '/^commit_index\(\) \{/,/^\}/' "$rebuild")"
+    eval "$(awk '/^(commit_index|release_bump_only)\(\) \{/,/^\}/' "$rebuild")"
     manual_message=''
     commit_model=''
     tmp_dir="$root/commit-tmp"
@@ -89,7 +118,176 @@ test_lockfile_commit_subject() {
   printf 'ok lockfile-only commit skips Pi\n'
 }
 
+# A flake.nix change that only moves a `# rebuild: latest-release` url is an
+# input update; any other flake.nix change still needs a reviewed subject.
+test_release_bump_commit_subject() {
+  local repo="$root/release-bump" marker="$root/release-pi-called" subject
+  mkdir -p "$repo" "$root/release-tmp"
+  git -C "$repo" init -q
+  git -C "$repo" config user.name Test
+  git -C "$repo" config user.email test@example.com
+  git -C "$repo" config commit.gpgsign false
+  printf '{\n  inputs.tool = {\n    url = "github:acme/tool/v1.0.0"; # rebuild: latest-release\n  };\n}\n' >"$repo/flake.nix"
+  printf '{}\n' >"$repo/flake.lock"
+  git -C "$repo" add flake.nix flake.lock
+  git -C "$repo" commit -qm init
+
+  run_commit() (
+    cd "$repo"
+    eval "$(awk '/^(commit_index|release_bump_only)\(\) \{/,/^\}/' "$rebuild")"
+    manual_message=''
+    commit_model=''
+    tmp_dir="$root/release-tmp"
+    fallback_message=0
+    committed=no
+    fail() { printf 'stopped: %s\n' "$*" >&2; exit 1; }
+    confirm() { touch "$marker"; return 1; }
+    pi() { touch "$marker"; return 1; }
+    commit_index
+  )
+
+  sed -i.bak 's#v1.0.0#v1.1.0#' "$repo/flake.nix" && rm -f "$repo/flake.nix.bak"
+  printf '{"v":2}\n' >"$repo/flake.lock"
+  git -C "$repo" add flake.nix flake.lock
+  run_commit
+  subject=$(git -C "$repo" log -1 --format=%s)
+  [[ "$subject" == 'chore(flake): update inputs' && ! -e "$marker" ]] || {
+    printf 'FAIL release bump commit: subject "%s" or Pi was called\n' "$subject" >&2
+    exit 1
+  }
+
+  printf '# note\n' >>"$repo/flake.nix"
+  git -C "$repo" add flake.nix
+  if run_commit 2>/dev/null || [[ ! -e "$marker" ]]; then
+    printf 'FAIL release bump commit: other flake.nix edits skipped review\n' >&2
+    exit 1
+  fi
+  printf 'ok release-tag bump commit skips Pi; other flake.nix edits do not\n'
+}
+
+test_github_token_injection() {
+  local store="$root/password-store" marker="$root/github-token" args config
+  mkdir -p "$store/github"
+  touch "$store/github/nix-api-token.gpg"
+
+  (
+    eval "$(awk '/^run_flake_update\(\) \{/,/^\}/' "$rebuild")"
+    export PASSWORD_STORE_DIR="$store"
+    export NIX_CONFIG='warn-dirty = false'
+    nix_github_token_entry=github/nix-api-token
+    nix_github_token_reference=''
+    fail() { printf 'FAIL GitHub token injection: %s\n' "$*" >&2; exit 1; }
+    pass() {
+      [[ "$*" == 'show github/nix-api-token' ]] || exit 1
+      printf 'EXAMPLE_TOKEN\nmetadata that must not be passed to Nix\n'
+    }
+    nix() {
+      printf '%s\n' "$*" >"$marker.args"
+      printf '%s\n' "${NIX_CONFIG:-}" >"$marker.config"
+    }
+    run_flake_update nixpkgs
+  )
+
+  args=$(<"$marker.args")
+  config=$(<"$marker.config")
+  [[ "$args" == 'flake update nixpkgs' && "$args" != *EXAMPLE_TOKEN* ]] || {
+    printf 'FAIL GitHub token injection: token reached command arguments\n' >&2
+    exit 1
+  }
+  [[ "$config" == *'warn-dirty = false'* \
+    && "$config" == *'extra-access-tokens = github.com=EXAMPLE_TOKEN'* \
+    && "$config" != *'metadata that must not be passed to Nix'* ]] || {
+    printf 'FAIL GitHub token injection: unexpected NIX_CONFIG\n' >&2
+    exit 1
+  }
+  printf 'ok GitHub token is scoped to Nix configuration\n'
+}
+
+test_onepassword_github_token_fallback() {
+  local store="$root/onepassword-store" marker="$root/github-onepassword" args config
+  mkdir -p "$store"
+
+  (
+    eval "$(awk '/^run_flake_update\(\) \{/,/^\}/' "$rebuild")"
+    export PASSWORD_STORE_DIR="$store"
+    export NIX_CONFIG='warn-dirty = false'
+    nix_github_token_entry=github/nix-api-token
+    nix_github_token_reference='op://Private/Nix GitHub API token/password'
+    fail() { printf 'FAIL 1Password GitHub token: %s\n' "$*" >&2; exit 1; }
+    op() {
+      printf '%s\n' "$*" >"$marker.op-args"
+      printf '%s\n' "${OP_BIOMETRIC_UNLOCK_ENABLED:-}" >"$marker.op-biometric"
+      printf 'EXAMPLE_OP_TOKEN\n'
+    }
+    nix() {
+      printf '%s\n' "$*" >"$marker.args"
+      printf '%s\n' "${NIX_CONFIG:-}" >"$marker.config"
+    }
+    run_flake_update
+  )
+
+  args=$(<"$marker.args")
+  config=$(<"$marker.config")
+  [[ "$(<"$marker.op-args")" == 'read op://Private/Nix GitHub API token/password' \
+    && "$(<"$marker.op-biometric")" == true \
+    && "$args" == 'flake update' \
+    && "$args" != *EXAMPLE_OP_TOKEN* \
+    && "$config" == *'extra-access-tokens = github.com=EXAMPLE_OP_TOKEN'* ]] || {
+    printf 'FAIL 1Password GitHub token: unexpected credential flow\n' >&2
+    exit 1
+  }
+  printf 'ok 1Password GitHub token is scoped to Nix configuration\n'
+}
+
+test_missing_github_token_falls_back() {
+  local store="$root/empty-password-store" marker="$root/github-fallback"
+  mkdir -p "$store"
+
+  (
+    eval "$(awk '/^run_flake_update\(\) \{/,/^\}/' "$rebuild")"
+    export PASSWORD_STORE_DIR="$store"
+    export NIX_CONFIG='warn-dirty = false'
+    nix_github_token_entry=github/nix-api-token
+    nix_github_token_reference=''
+    fail() { printf 'FAIL GitHub token fallback: %s\n' "$*" >&2; exit 1; }
+    pass() { touch "$marker.pass-called"; exit 1; }
+    nix() {
+      printf '%s\n' "$*" >"$marker.args"
+      printf '%s\n' "${NIX_CONFIG:-}" >"$marker.config"
+    }
+    run_flake_update
+  )
+
+  [[ ! -e "$marker.pass-called" \
+    && "$(<"$marker.args")" == 'flake update' \
+    && "$(<"$marker.config")" == 'warn-dirty = false' ]] || {
+    printf 'FAIL GitHub token fallback: missing entry changed update behavior\n' >&2
+    exit 1
+  }
+  printf 'ok missing GitHub token keeps unauthenticated update behavior\n'
+}
+
+test_single_final_secret_scan() {
+  local scan_count update_line scan_line build_line
+  scan_count=$(grep -c '^scan_index$' "$rebuild")
+  update_line=$(grep -n '^update_lock$' "$rebuild" | cut -d: -f1)
+  scan_line=$(grep -n '^scan_index$' "$rebuild" | cut -d: -f1)
+  build_line=$(grep -n '^build_configuration$' "$rebuild" | cut -d: -f1)
+
+  [[ "$scan_count" == 1 && "$update_line" -lt "$scan_line" && "$scan_line" -lt "$build_line" ]] || {
+    printf 'FAIL secret scan ordering: expected one scan after update and before build\n' >&2
+    exit 1
+  }
+  printf 'ok staged secrets are scanned once after generated changes\n'
+}
+
+test_generated_github_reference
 test_lockfile_commit_subject
+test_release_bump_commit_subject
+test_github_token_injection
+test_onepassword_github_token_fallback
+test_missing_github_token_falls_back
+test_single_final_secret_scan
 
 expect 'no persisted source uses the default' 'github:markfeinstein/dotfiles/main remote'
 

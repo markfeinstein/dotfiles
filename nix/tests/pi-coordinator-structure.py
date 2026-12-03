@@ -22,6 +22,8 @@ class CoordinatorStructure(unittest.TestCase):
         self.assertTrue(0 < len(fields["description"]) <= 1024)
         self.assertLess(len(body.splitlines()), 120)
         self.assertLess(len(body.split()), 1400)
+        self.assertIn("only when a primary Pi session", fields["description"])
+        self.assertIn("In another harness, stop", body)
         for target in re.findall(r"\]\(([^)]+)\)", body):
             self.assertFalse(target.startswith(("http:", "https:", "/")))
             self.assertTrue((SKILL / target).is_file())
@@ -50,6 +52,7 @@ class CoordinatorStructure(unittest.TestCase):
         settings = (ROOT / "nix/modules/home/pi/settings.nix").read_text()
         self.assertIn('defaultProjectTrust = "ask";', settings)
         instructions = (ROOT / "agents/global-instructions.md").read_text()
+        self.assertIn("multiple workstreams in Pi", instructions)
         for invariant in ["interactive approval gate", "Never force-push", "Do not run `rebuild`", "Managed children must not delegate further"]:
             self.assertIn(invariant, instructions)
 

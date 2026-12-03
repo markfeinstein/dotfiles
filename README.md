@@ -345,6 +345,9 @@ choices, and `timeout=` (seconds, 300 by default). The JSON result has
 `unsupported`, or `failed`) and, when answered, `answer`. Never put secrets in
 the question.
 
+OpenCode questions use its standard question interface rather than the Rex
+picker.
+
 <kbd>Ctrl</kbd>+<kbd>Space</kbd> then <kbd>W</kbd> lists every worktree that
 `git-project` knows under `~/dev`, with the current project first. Choosing one
 goes to a tab already in that worktree (plain tabs before agent tabs) or opens a

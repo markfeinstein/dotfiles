@@ -1,9 +1,13 @@
 ---
 name: coordinator-workflow
-description: Coordinates bounded Pi workers in visible Rex tabs with owned worktrees, event-driven supervision, checkpoints, and evidence-based acceptance. Use when the primary session delegates or supervises multiple workstreams, not for a small direct task or an assigned child task.
+description: Coordinates bounded Pi workers in visible Rex tabs with owned worktrees, event-driven supervision, checkpoints, and evidence-based acceptance. Use only when a primary Pi session delegates or supervises multiple workstreams, not for other harnesses, a small direct task, or an assigned child task.
 ---
 
 # Coordinator Workflow
+
+This workflow is specific to Pi and pi-subagents. In another harness, stop and
+use that harness's delegation rules and tools instead; this skill does not
+authorize launching Pi or Rex as a substitute.
 
 The primary interactive Pi session is the coordinator, not a dispatcher-only
 manager. Keep synthesis, small changes, ambiguous decisions, recovery, and final
@@ -83,7 +87,7 @@ its exact target; never blindly replay it.
 Managed local Rex restoration requires the patched package described in the
 adoption documentation, the same owning coordinator/workspace, a saved native
 session and acknowledged contract, and proof the old Pi writer is gone. The
-pinned 0.89.0 baseline alone does not provide this restoration. Keep the native
+published npm package alone does not provide this restoration. Keep the native
 transcript authoritative; terminal text and bridge summaries are not a session.
 Coordinator/server restart recovery and cross-parent adoption are not assumed.
 

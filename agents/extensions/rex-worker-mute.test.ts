@@ -87,6 +87,21 @@ test("a marked child is a worker even after a manual rename", async () => {
   assert.deepEqual(mutes, ["muted=true"]);
 });
 
+test("with only REX_BLOCK the block selects the session", async () => {
+  const { run: base, mutes } = fakeRex("subagent-1234abcd");
+  const sessions: string[] = [];
+  const run: RexRunner = async (args) => {
+    if (args[0] === "block") sessions.push(args[3]);
+    if (args[0] === "session") sessions.push(args[2]);
+    return base(args);
+  };
+  const { pi, emit } = fakePi();
+  await registerWorkerMute(pi, { env: { REX_BLOCK: "block:b" }, run });
+  await emit("agent_start");
+  assert.deepEqual(sessions, ["block:b", "block:b"]);
+  assert.deepEqual(mutes, ["muted=true"]);
+});
+
 test("outside Rex nothing is registered", () => {
   const { pi, handlers } = fakePi();
   assert.equal(registerWorkerMute(pi, { env: {} }), undefined);

@@ -8,6 +8,7 @@
   neovim-nightly-overlay,
   rex-picker,
   yabai,
+  pi-subagents,
   ...
 }:
 let
@@ -34,10 +35,17 @@ let
   yabaiOverlay = final: _prev: {
     yabai = yabai.packages.${final.stdenv.hostPlatform.system}.default;
   };
+  piSubagentsOverlay = final: _prev: {
+    pi-subagents = final.callPackage ./packages/pi-subagents.nix {
+      src = pi-subagents;
+      rev = pi-subagents.rev or "unknown";
+    };
+  };
   overlay = lib.composeManyExtensions [
     neovim-nightly-overlay.overlays.default
     rexPickerOverlay
     yabaiOverlay
+    piSubagentsOverlay
     packageOverlay
   ];
   nixpkgsConfig.allowUnfreePredicate =
@@ -94,6 +102,12 @@ let
             enable = true;
             user = config.system.primaryUser;
             autoMigrate = true;
+            extraEnv = {
+              # The Nix-managed repository has no Git revisions. Homebrew 5
+              # requires commit-shaped placeholders for its update report.
+              HOMEBREW_UPDATE_BEFORE = "0000000000000000000000000000000000000000";
+              HOMEBREW_UPDATE_AFTER = "0000000000000000000000000000000000000000";
+            };
             # The Homebrew launcher filters nix-darwin's mas from Bundle's PATH.
             package = pkgs.applyPatches {
               name = "brew-bundle-mas";
@@ -318,9 +332,14 @@ let
             let
               inlineShellLibrary = import ./lib/inline-shell-library.nix { inherit lib; };
               script = pkgs.writeText "rebuild" (inlineShellLibrary ../bin/rebuild ../bin/lib/profile.sh);
+              rebuildPackage = lib.findFirst (
+                package: lib.getName package == "rebuild"
+              ) null homeConfigurations."${system}-personal".config.home.packages;
             in
+            assert rebuildPackage != null;
             pkgs.runCommand "rebuild-source-check" { nativeBuildInputs = [ pkgs.git ]; } ''
-              ${pkgs.stdenv.shell} ${./tests/rebuild-source.sh} ${script}
+              ${pkgs.stdenv.shell} ${./tests/rebuild-source.sh} ${script} ${lib.getExe rebuildPackage}
+              ${pkgs.stdenv.shell} ${./tests/rebuild-release-inputs.sh} ${script}
               touch "$out"
             '';
           pi-profile-options = import ./tests/pi-profile-options.nix {
