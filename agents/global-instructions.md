@@ -25,7 +25,39 @@
 - In multi-ticket or multi-session work, start each update by naming the
   current target.
 - When a reply finishes a step or task, end it with "Left in this session:"
-  and the open items, or "Nothing left."
+  and a numbered list of the open items, one plain sentence each with the
+  recommended one marked, or "Nothing left." Do not stop to list a remaining
+  step of the current task that is local and already within what the user
+  authorized; do it first. List only items that need the user's decision, a
+  person, a gated action, or a wait.
+- Before asking the user a question, or drafting one for someone else, try to
+  answer it from the sources and tools you can read. Ask only what is still
+  open, and say what you checked.
+
+## Waiting on Outside State
+
+- When work waits on outside state (CI, an Atlantis plan or apply, a transfer
+  or deploy job, a review or approval), do not leave the user to ask for
+  status. Start one bounded watcher that ends when the state changes or a
+  deadline passes and then reports back: in Pi, an async `scout` subagent that
+  runs a blocking command such as `gh pr checks --watch --fail-fast`,
+  `gh run watch`, or a timed status loop, since its completion wakes this
+  session. Say what it watches, its deadline, and what happens next. Never
+  poll with a foreground `sleep` loop.
+
+## Durable State
+
+- Keep the work recoverable without this session's transcript, so the user
+  can end any session without losing context. Record each decision, result,
+  and next step in its system of record when it happens, not at the end: the
+  daily note's Log and Plan when the work has one (a local edit), and the
+  ticket or PR for what other people need. Ticket and PR text posts under
+  the user's name, so collect it at milestones and before long waits, and
+  ask in one message that shows the final text.
+- Before a wait, a handoff, or a reply that ends a task, make sure nothing
+  needed to continue exists only in the transcript: unposted drafts,
+  unconfirmed steps (marked "check"), worktrees, branches, and promises to
+  people.
 
 ## Task Tracking
 
