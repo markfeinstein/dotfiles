@@ -5,6 +5,9 @@
 - Git layouts vary. Resolve the real top-level, Git directory, branch, and
   registered worktrees instead of inferring them from the current path. Treat
   bare Git directories as infrastructure, not workspaces.
+- The user's interactive shell is nushell. Write commands meant for the user
+  to run in nushell syntax. Commands run through the `bash` tool and code
+  blocks in repository files keep their own shell.
 
 ## Reporting
 
@@ -14,6 +17,9 @@
   and why. Name the ticket, PR, or file it concerns and mark the recommended one.
 - When reporting that checks or tests ran, include the command and the decisive
   output line, or the log path.
+- Give times in Pacific Time, labeled PT, PST, or PDT, in replies and in text
+  posted for the user. Convert UTC from tools; keep UTC only where a query or
+  command needs it.
 - Cite the source (link, comment, or file:line) for facts taken from tickets,
   PRs, docs, or code.
 - In multi-ticket or multi-session work, start each update by naming the
