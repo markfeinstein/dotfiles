@@ -367,6 +367,7 @@ in
               "Use todos for independently verifiable milestones, handoffs, or work likely to be interrupted. Skip them for short inspect-change-verify tasks."
               "Track the outcome, not each tool call. Keep at most one milestone in progress. Mark it complete only after verification; leave incomplete or failing work open."
               "When marking a task in_progress, pass activeForm, a short present-continuous label such as 'running tests'."
+              "Call todo directly, not as tools.todo inside codemode; the user's todo panel redraws only after a direct call."
               "Before the final reply, reconcile the list: mark verified items completed and name any left open."
               "Before unrelated work, start a new session or reconcile the old list; clear it only after earlier tool calls have settled."
             ];
