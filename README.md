@@ -406,5 +406,7 @@ The explicit `--host m5` is optional on that machine because LocalHostName is
 `m5`. `update` may stage, format, build, and commit managed changes but does not
 activate them. Partially staged managed files, including `flake.lock`, are
 promoted to their complete working-tree state before the review prompt.
+The final pre-commit review asks again only when something other than
+`flake.lock` and release-tag url moves changed after the initial review.
 `switch` additionally activates the exact built output and can change native
 applications, macOS policy, services, and other runtime state.
