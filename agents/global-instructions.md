@@ -18,6 +18,8 @@
   PRs, docs, or code.
 - In multi-ticket or multi-session work, start each update by naming the
   current target.
+- When a reply finishes a step or task, end it with "Left in this session:"
+  and the open items, or "Nothing left."
 
 ## Task Tracking
 
