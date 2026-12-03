@@ -141,6 +141,13 @@ Do not force-push, delete remote refs, bypass protections, or approve your own
 change as a substitute for required review. Follow applicable tool approval
 gates; the skill itself grants no permissions.
 
+Before an authorized push to a GitHub SSH remote, test the transport with
+`ssh -T -o ConnectTimeout=10 git@github.com`; a greeting means it works even
+though the command exits 1. If it fails or hangs (the SSH signing agent can
+stop answering), do not retry over SSH. Push the same ref over HTTPS, which
+authenticates through the `gh` credential helper:
+`git push https://github.com/OWNER/REPO.git BRANCH`.
+
 For network work, use a finite deadline. A timed-out mutation has an unknown
 outcome: read back its exact target before considering another attempt.
 After any authorized mutation, verify the resulting ref or PR state.
