@@ -53,6 +53,18 @@ local ok, err = pcall(function()
 	print(
 		string.format("PASS: nightly loaded %d cached grammars and %d optional plugin packages", #grammars, #optional)
 	)
+
+	local yaml_dir = vim.fn.tempname()
+	vim.fn.mkdir(yaml_dir)
+	for name, filetype in pairs({ ["compose.yaml"] = "yaml.docker-compose", ["buf.yaml"] = "buf-config" }) do
+		local path = vim.fs.joinpath(yaml_dir, name)
+		vim.fn.writefile({ "items: [one,two]" }, path)
+		vim.cmd.edit(vim.fn.fnameescape(path))
+		assert(vim.bo.filetype == filetype, "unexpected filetype for " .. name .. ": " .. vim.bo.filetype)
+		vim.cmd.write()
+		assert(vim.deep_equal(vim.fn.readfile(path), { "items: [one, two]" }), name .. " did not format on save")
+	end
+	print("PASS: Compose and Buf YAML format on save")
 end)
 
 if not ok then

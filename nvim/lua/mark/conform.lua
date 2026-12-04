@@ -50,6 +50,9 @@ if tooling.web then
 		"typescript",
 		"typescriptreact",
 		"yaml",
+		-- filetypes.lua assigns these YAML files distinct LSP filetypes.
+		"buf-config",
+		"yaml.docker-compose",
 	}) do
 		formatters_by_ft[filetype] = { "prettier" }
 	end
