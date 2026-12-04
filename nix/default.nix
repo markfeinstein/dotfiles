@@ -275,6 +275,14 @@ let
               system
               ;
           };
+          rex-lua = pkgs.runCommand "rex-lua-check" { nativeBuildInputs = [ pkgs.lua5_1 ]; } ''
+            ln -s ${../rex} rex
+            for test in ${../tests/rex}/*.lua; do
+              echo "Running $(basename "$test")"
+              lua "$test"
+            done
+            touch "$out"
+          '';
           rex-worker-labels =
             pkgs.runCommand "rex-worker-labels-check"
               {

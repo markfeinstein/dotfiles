@@ -327,6 +327,11 @@ curl -fsSL https://raw.githubusercontent.com/markfeinstein/dotfiles/main/bin/boo
       --flake github:OWNER/work-dotfiles/main --auth-github
 ```
 
+Rex 1.0 uses separate inactive-pane content and surface opacity controls;
+both default to 70%. Change them under Settings → Interface. To summon a
+terminal over other apps, record a global Quick Terminal shortcut in Settings
+→ Shortcuts. This is separate from the per-session scratch terminal on Cmd-backtick.
+
 ## Rex pickers
 
 Press <kbd>Ctrl</kbd>+<kbd>Space</kbd> then <kbd>?</kbd> (or run
