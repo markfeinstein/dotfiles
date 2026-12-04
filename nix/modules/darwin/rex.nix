@@ -54,9 +54,8 @@ in
       "Workspace.sidebarPosition" = "left";
       "Workspace.appIconVisibility" = "dockAndMenuBar";
       "Workspace.showsWindowOnLaunch" = true;
-      "Workspace.inactivePaneFadeMode" = "both";
-      "Workspace.usesPaneGlass" = true;
-      "Workspace.usesStandardInactiveWindowPaneStyles" = true;
+      # Rex 1.0 independently fades inactive content and surfaces (both 70%
+      # by default). Let the current app own those sliders and pane material.
       "Workspace.paneDensity" = "comfortable";
       "Workspace.showsActivePaneBorder" = true;
       "Workspace.showsPaneHeaders" = true;
@@ -99,7 +98,6 @@ in
       "rex.client.remoteControl" = true;
       "rex.developer-mode-enabled" = true;
       "Workspace.experiments.usesNewQuickSwitcher" = true;
-      "Workspace.experiments.isQuickTerminalEnabled" = false;
       "rex.server.tailnet-enabled" = cfg.tailnetEnable;
       "rex.server.automatic-restart-enabled" = true;
       "rex.server.block-plugin-reload-enabled" = false;

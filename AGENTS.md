@@ -31,11 +31,8 @@ add to the global instructions and the `repository-workflow` skill.
 - Run one check: `nix build --no-link .#checks.aarch64-darwin.<name>`. Run
   `nix flake check --no-build` for a broad evaluation of every output and
   `nix fmt -- --ci` for Nix formatting (both run in CI; `nix fmt` fixes it).
-- Rex Lua tests live in `tests/rex/` and have no Nix check. Run them from the
-  repository root when you change Rex scripts or pickers. `lua` is not on
-  `PATH`, so use
-  `nix shell --offline --inputs-from . nixpkgs#lua5_1 --command lua tests/rex/worktrees.lua`
-  (Lua 5.1; the other `tests/rex/*.lua` files run the same way).
+- The `rex-lua` flake check runs every `tests/rex/*.lua` script with Lua 5.1.
+  Build it when changing Rex actions, key bindings, or pickers; Linux CI builds it too.
 - Nix only sees tracked files: `git add` new files (intent-to-add is enough)
   before evaluating or building.
 
