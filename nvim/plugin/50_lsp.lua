@@ -26,15 +26,20 @@ end, { desc = "Show the Neovim LSP log path and size" })
 
 vim.api.nvim_create_user_command("LspLogClear", function(opts)
 	if not opts.bang then
-		error("Use :LspLogClear! to remove the LSP log")
+		error("Use :LspLogClear! to clear the LSP log")
 	end
 	local path = vim.lsp.log.get_filename()
-	local removed, err = os.remove(path)
-	if not removed and err and not err:match("No such file") then
+	-- The logger retains its append handle. Truncate the same inode, without
+	-- creating a file if logging hasn't started.
+	local flags = bit.bor(vim.uv.constants.O_WRONLY, vim.uv.constants.O_TRUNC)
+	local fd, err, code = vim.uv.fs_open(path, flags, 384)
+	if fd then
+		assert(vim.uv.fs_close(fd))
+	elseif code ~= "ENOENT" then
 		error(err)
 	end
-	vim.notify("Removed LSP log: " .. path, vim.log.levels.INFO)
-end, { bang = true, desc = "Remove the Neovim LSP log (requires !)" })
+	vim.notify("Cleared LSP log: " .. path, vim.log.levels.INFO)
+end, { bang = true, desc = "Clear the Neovim LSP log (requires !)" })
 
 local diagnostics_setup_done = false
 local function ensure_diagnostics()

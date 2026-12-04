@@ -465,7 +465,9 @@ let
             '';
           neovim-cached-plugins =
             let
-              home = homeConfigurations."${system}-personal";
+              home = homeConfigurations."${system}-personal".extendModules {
+                modules = [ { dotfiles.neovim.extraLuaConfig = "vim.g.dotfiles_override_loaded = true"; } ];
+              };
               upstreamPkgs = import nixpkgs {
                 inherit system;
                 config = nixpkgsConfig;
