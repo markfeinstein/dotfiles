@@ -5,6 +5,9 @@
 - Git layouts vary. Resolve the real top-level, Git directory, branch, and
   registered worktrees instead of inferring them from the current path. Treat
   bare Git directories as infrastructure, not workspaces.
+- The user's interactive shell is nushell. Write commands meant for the user
+  to run in nushell syntax. Commands run through the `bash` tool and code
+  blocks in repository files keep their own shell.
 
 ## Reporting
 
@@ -14,10 +17,47 @@
   and why. Name the ticket, PR, or file it concerns and mark the recommended one.
 - When reporting that checks or tests ran, include the command and the decisive
   output line, or the log path.
+- Give times in Pacific Time, labeled PT, PST, or PDT, in replies and in text
+  posted for the user. Convert UTC from tools; keep UTC only where a query or
+  command needs it.
 - Cite the source (link, comment, or file:line) for facts taken from tickets,
   PRs, docs, or code.
 - In multi-ticket or multi-session work, start each update by naming the
   current target.
+- When a reply finishes a step or task, end it with "Left in this session:"
+  and a numbered list of the open items, one plain sentence each with the
+  recommended one marked, or "Nothing left." Do not stop to list a remaining
+  step of the current task that is local and already within what the user
+  authorized; do it first. List only items that need the user's decision, a
+  person, a gated action, or a wait.
+- Before asking the user a question, or drafting one for someone else, try to
+  answer it from the sources and tools you can read. Ask only what is still
+  open, and say what you checked.
+
+## Waiting on Outside State
+
+- When work waits on outside state (CI, an Atlantis plan or apply, a transfer
+  or deploy job, a review or approval), do not leave the user to ask for
+  status. Start one bounded watcher that ends when the state changes or a
+  deadline passes and then reports back: in Pi, an async `scout` subagent that
+  runs a blocking command such as `gh pr checks --watch --fail-fast`,
+  `gh run watch`, or a timed status loop, since its completion wakes this
+  session. Say what it watches, its deadline, and what happens next. Never
+  poll with a foreground `sleep` loop.
+
+## Durable State
+
+- Keep the work recoverable without this session's transcript, so the user
+  can end any session without losing context. Record each decision, result,
+  and next step in its system of record when it happens, not at the end: the
+  daily note's Log and Plan when the work has one (a local edit), and the
+  ticket or PR for what other people need. Ticket and PR text posts under
+  the user's name, so collect it at milestones and before long waits, and
+  ask in one message that shows the final text.
+- Before a wait, a handoff, or a reply that ends a task, make sure nothing
+  needed to continue exists only in the transcript: unposted drafts,
+  unconfirmed steps (marked "check"), worktrees, branches, and promises to
+  people.
 
 ## Task Tracking
 
@@ -36,6 +76,9 @@
 
 - Before drafting text that will be posted under the user's name (Jira, PR
   descriptions and replies, chat, email), load `human-writing`.
+- Ask to post only in a message that shows the final text. A requested change
+  to a draft, or any reply that does not say to post, is not approval: show
+  the revised text and ask again.
 
 ## Credentials and External Systems
 
@@ -101,6 +144,8 @@
   disjoint work when parallelism or context isolation materially helps; it is
   not authorization for new side effects or broader task scope. Explicit
   task-specific limits still win. Managed children must not delegate further.
+  After its run has ended, a child answers the user in its own tab instead of
+  calling `contact_supervisor`, which then never returns.
 - Before delegating or supervising multiple workstreams in Pi, load
   `coordinator-workflow` and the relevant orchestration skill. In other harnesses,
   follow their own delegation rules instead. Keep one writer

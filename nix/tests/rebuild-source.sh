@@ -165,6 +165,70 @@ test_release_bump_commit_subject() {
   printf 'ok release-tag bump commit skips Pi; other flake.nix edits do not\n'
 }
 
+# After the initial review, a final review that differs from the approved tree
+# only in flake.lock and release-tag url lines does not ask again; any other
+# change since approval still does.
+test_final_review_skips_input_updates() {
+  local repo="$root/final-review" marker="$root/final-review-confirmed" approved
+  mkdir -p "$repo"
+  git -C "$repo" init -q
+  git -C "$repo" config user.name Test
+  git -C "$repo" config user.email test@example.com
+  git -C "$repo" config commit.gpgsign false
+  printf '{\n  inputs.tool = {\n    url = "github:acme/tool/v1.0.0"; # rebuild: latest-release\n  };\n}\n' >"$repo/flake.nix"
+  printf '{}\n' >"$repo/flake.lock"
+  printf 'one\n' >"$repo/notes.txt"
+  git -C "$repo" add flake.nix flake.lock notes.txt
+  git -C "$repo" commit -qm init
+
+  review() (
+    cd "$repo"
+    eval "$(awk '/^(review_index|release_bump_only)\(\) \{/,/^\}/' "$rebuild")"
+    log() { :; }
+    fail() { printf 'stopped: %s\n' "$*" >&2; exit 1; }
+    confirm() { touch "$marker"; return 0; }
+    review_index "$@" >/dev/null
+  )
+
+  printf 'two\n' >"$repo/notes.txt"
+  git -C "$repo" add notes.txt
+  review 'Initial review'
+  [[ -e "$marker" ]] || {
+    printf 'FAIL final review: initial review did not ask\n' >&2
+    exit 1
+  }
+  rm "$marker"
+  approved=$(git -C "$repo" write-tree)
+
+  sed -i.bak 's#v1.0.0#v1.1.0#' "$repo/flake.nix" && rm -f "$repo/flake.nix.bak"
+  printf '{"v":2}\n' >"$repo/flake.lock"
+  git -C "$repo" add flake.nix flake.lock
+  review 'Final pre-commit review' "$approved"
+  [[ ! -e "$marker" ]] || {
+    printf 'FAIL final review: asked again for input updates only\n' >&2
+    exit 1
+  }
+
+  printf 'three\n' >"$repo/notes.txt"
+  git -C "$repo" add notes.txt
+  review 'Final pre-commit review' "$approved"
+  [[ -e "$marker" ]] || {
+    printf 'FAIL final review: a source change after approval skipped review\n' >&2
+    exit 1
+  }
+  rm "$marker"
+
+  printf 'two\n' >"$repo/notes.txt"
+  printf '# note\n' >>"$repo/flake.nix"
+  git -C "$repo" add notes.txt flake.nix
+  review 'Final pre-commit review' "$approved"
+  [[ -e "$marker" ]] || {
+    printf 'FAIL final review: another flake.nix edit after approval skipped review\n' >&2
+    exit 1
+  }
+  printf 'ok final review skips input-only updates; other changes still ask\n'
+}
+
 test_github_token_injection() {
   local store="$root/password-store" marker="$root/github-token" args config
   mkdir -p "$store/github"
@@ -284,6 +348,7 @@ test_single_final_secret_scan() {
 test_generated_github_reference
 test_lockfile_commit_subject
 test_release_bump_commit_subject
+test_final_review_skips_input_updates
 test_github_token_injection
 test_onepassword_github_token_fallback
 test_missing_github_token_falls_back

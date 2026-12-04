@@ -590,12 +590,21 @@ EOF
     || fail 'secrets detected or Gitleaks failed'
 }
 
+# Show the staged changes and ask for approval. With APPROVED_TREE (a tree the
+# user already approved), skip the prompt when the index differs from it only in
+# flake.lock and release-tag url lines rebuild moved.
 review_index() {
-  local purpose=$1
+  local purpose=$1 approved_tree=${2:-}
   log "$purpose"
   git status --short --untracked-files=all
   if ! git diff --cached --quiet; then
     git --no-pager diff --cached --no-ext-diff
+    if [[ -n "$approved_tree" ]] \
+      && git diff --cached --quiet "$approved_tree" -- . ':(exclude)flake.lock' ':(exclude)flake.nix' \
+      && release_bump_only "$approved_tree"; then
+      log 'Only input updates since the approved review; not asking again'
+      return 0
+    fi
     confirm "Approve the above staged changes for $purpose?" || fail 'review declined'
   fi
 }
@@ -707,11 +716,12 @@ update_lock() {
   fi
 }
 
-# True when flake.nix is unchanged or differs from HEAD only in release-tag
-# url lines that rebuild moved.
+# True when the staged flake.nix is unchanged or differs from BASE (default
+# HEAD) only in release-tag url lines that rebuild moved.
 release_bump_only() {
-  git diff --cached --quiet -- flake.nix && return 0
-  ! git diff --cached --unified=0 -- flake.nix \
+  local -a base=("$@")
+  git diff --cached --quiet "${base[@]}" -- flake.nix && return 0
+  ! git diff --cached --unified=0 "${base[@]}" -- flake.nix \
     | grep -E '^[-+][^-+]' \
     | grep -vqE '^[-+][[:space:]]*url[[:space:]]*=[[:space:]]*"github:[^"]+/v[0-9]+\.[0-9]+\.[0-9]+";[[:space:]]*#[[:space:]]*rebuild:[[:space:]]*latest-release[[:space:]]*$'
 }
@@ -753,6 +763,7 @@ log 'Reviewing source changes'
 stage_changes
 check_sensitive_names
 review_index 'Initial review'
+approved_tree=$(git write-tree) || fail 'could not record the reviewed tree'
 format_nix
 stage_changes
 update_lock
@@ -762,7 +773,7 @@ scan_index
 validate_identity
 build_configuration
 git diff --cached --check || fail 'staged whitespace errors'
-review_index 'Final pre-commit review'
+review_index 'Final pre-commit review' "$approved_tree"
 if ((!no_commit)); then
   commit_index
 fi

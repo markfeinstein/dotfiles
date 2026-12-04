@@ -19,7 +19,8 @@ justifies the startup, supervision, and review cost.
 1. Check authority. Standing global authorization permits bounded delegation
    within the user's task, not new credentials, remote mutations, integration,
    activation, deployment, or cleanup. A managed child must not spawn children;
-   it reports blockers through `contact_supervisor` instead.
+   while its run is active, it reports blockers through `contact_supervisor`
+   instead.
 2. Keep a short mission record for multi-workstream work: objective and success
    criteria, authority limits, task dependencies, run IDs, worktree paths and
    owners, decisions, checkpoints, and next actions. Use pi-subagents' existing
@@ -27,6 +28,8 @@ justifies the startup, supervision, and review cost.
 3. Give each worker one bounded contract: objective, inputs, owned paths,
    read-only or writer role, non-goals, acceptance checks, finite deadline, and
    return format (evidence, changed files, commits, risks, remaining actions).
+   Tell the worker that once its run has ended it answers the user directly in
+   its tab and does not call `contact_supervisor`.
    Follow `repository-workflow` before writes. One writer per checkout; never
    share a writable checkout with the coordinator or another worker.
 4. Load `pi-subagents` and preflight the actual worker environment: local Rex
@@ -59,8 +62,11 @@ justifies the startup, supervision, and review cost.
 - On completion, read artifacts and verify the requested observable outcome.
   A successful worker receipt, commit, test exit, or delegation return alone is
   not acceptance. Record evidence and gaps before scheduling dependent work.
-- After accepting a worker's result, close its Rex tab unless the user asked to
-  keep it.
+- When a worker's run ends, close its Rex tab once the result is accepted. If
+  the user asked to keep it or acceptance is pending, rename it with
+  `rex window rename` to show the run has ended. A `contact_supervisor` call
+  from an ended run is never delivered and has no timeout, so the tab hangs
+  until it is closed.
 - For outside systems (CI, Atlantis, review bots), use a bounded watcher such
   as `gh pr checks --watch --fail-fast` or one timed check, not repeated
   `sleep` loops.
