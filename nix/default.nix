@@ -479,6 +479,8 @@ let
               export XDG_STATE_HOME="$HOME/.local/state"
               export XDG_CACHE_HOME="$HOME/.cache"
               export DOTFILES_TEST_GRAMMARS=${grammarNames}
+              unset REX_SESSION
+              export REX_BLOCK=fixture-block
               mkdir -p "$XDG_CONFIG_HOME" "$XDG_DATA_HOME/nvim/site/pack"
               ln -s ${home.config.dotfiles.neovim.finalConfigSource} "$XDG_CONFIG_HOME/nvim"
               ln -s ${home.config.xdg.dataFile."nvim/site/pack/hm".source} "$XDG_DATA_HOME/nvim/site/pack/hm"

@@ -2,6 +2,7 @@
 local ok, err = pcall(function()
 	assert(vim.version().prerelease, "the editor must remain on Neovim nightly")
 	assert(vim.v.errmsg == "", "startup error: " .. vim.v.errmsg)
+	assert(vim.fn.maparg("<C-h>", "t"):find("NavigateLeft", 1, true), "missing block-only Rex navigation")
 	assert(require("mark.treesitter").ensure_runtime())
 
 	local grammars = vim.json.decode(table.concat(vim.fn.readfile(vim.env.DOTFILES_TEST_GRAMMARS), "\n"))
