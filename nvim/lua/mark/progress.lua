@@ -8,7 +8,7 @@ local function rex_text(value, max_chars)
 end
 
 local function rex_program_status(opts)
-	if vim.env.REX_SESSION == nil or vim.env.REX_SESSION == "" then
+	if (vim.env.REX_BLOCK or "") == "" and (vim.env.REX_SESSION or "") == "" then
 		return false
 	end
 

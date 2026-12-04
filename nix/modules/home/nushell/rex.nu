@@ -43,7 +43,6 @@ def --env open-history-picker [] {
     let cwd = (pwd)
     let workspace = (history-picker-workspace $cwd)
     let initial_query = (commandline)
-    let rex_session = ($env.REX_SESSION? | default "")
     let rex_block = ($env.REX_BLOCK? | default "")
 
     if (($env.HIST_PICKER_RESULT_FILE? | default "") | is-not-empty) {
@@ -51,7 +50,7 @@ def --env open-history-picker [] {
         hide-env HIST_PICKER_RESULT_FILE
     }
 
-    if ($rex_session | is-not-empty) and ($rex_block | is-not-empty) {
+    if ($rex_block | is-not-empty) {
         let result_file = (mktemp --suffix .json)
         $env.HIST_PICKER_RESULT_FILE = $result_file
         let args = {
@@ -63,7 +62,7 @@ def --env open-history-picker [] {
             initial_query: $initial_query
         }
         let launched = (
-            ^rex --autostart=false do history_picker -s $rex_session -b $rex_block --args ($args | to json)
+            ^rex --autostart=false do history_picker -b $rex_block --args ($args | to json)
             | complete
         )
         if $launched.exit_code != 0 {
@@ -115,7 +114,6 @@ let rex_label_hook_installed = (
 )
 if (
     $nu.is-interactive
-    and ($env.REX_SESSION? | is-not-empty)
     and ($env.REX_BLOCK? | is-not-empty)
     and not $rex_label_hook_installed
 ) {

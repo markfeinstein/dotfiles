@@ -2,7 +2,7 @@
 --- Vim splits, one keybind (ctrl+h/j/k/l) moves between editor splits, terminal
 --- panes, and native windows.
 
-local is_rex = vim.env.REX_SESSION ~= nil and vim.env.REX_SESSION ~= ""
+local is_rex = (vim.env.REX_BLOCK or "") ~= "" or (vim.env.REX_SESSION or "") ~= ""
 
 local direction_name = { h = "left", j = "down", k = "up", l = "right" }
 local wm_dir = { h = "west", j = "south", k = "north", l = "east" }
@@ -67,7 +67,7 @@ local function focus_rex_or_native(direction, token)
 		return
 	end
 
-	local inspect = { "rex", "session", "inspect", vim.env.REX_SESSION, "--json" }
+	local inspect = { "rex", "session", "inspect", "--json" }
 	run(inspect, token, function(before_result)
 		local before = rex_focused_block(before_result)
 		if before == nil then
@@ -75,7 +75,7 @@ local function focus_rex_or_native(direction, token)
 			return
 		end
 
-		run({ "rex", "focus", "-s", vim.env.REX_SESSION, direction_name[direction] }, token, function(focus_result)
+		run({ "rex", "focus", direction_name[direction] }, token, function(focus_result)
 			if not focus_result or focus_result.code ~= 0 then
 				focus_native_window(direction, token)
 				return
