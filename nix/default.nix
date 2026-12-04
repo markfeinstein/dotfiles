@@ -498,6 +498,12 @@ let
                 -c 'lua dofile("${./tests/neovim-cached-plugins.lua}")'
               touch "$out"
             '';
+          neovim-motion-echo = pkgs.runCommand "neovim-motion-echo-check" { } ''
+            export HOME="$TMPDIR"
+            ${lib.getExe pkgs.neovim-unwrapped} --clean -i NONE -n \
+              -l ${./tests/neovim-motion-echo.lua} ${../nvim}
+            touch "$out"
+          '';
           neovim-cache-namespace =
             let
               home = homeConfigurations."${system}-personal";
