@@ -44,4 +44,19 @@ in
   marksman = final.callPackage ../packages/marksman-bin.nix { };
   pam-tid-look = final.callPackage ../packages/pam-tid-look.nix { };
   pi-coding-agent = piCodingAgent;
+
+  # nixpkgs still ships Keymapp 1.3.7, which predates Wireless Voyager's
+  # Bluetooth live-view and flashing support. Keep the Linux package unchanged;
+  # the macOS universal build is the supported 2.x distribution.
+  keymapp =
+    if final.stdenv.hostPlatform.isDarwin then
+      prev.keymapp.overrideAttrs (_: {
+        version = "2.2.1";
+        src = final.fetchurl {
+          url = "https://downloads.zsa.io/files/keymapp/2.2.1/Keymapp_2.2.1_universal.dmg";
+          hash = "sha256-jOhRKZAlozDyVSIu6LcOy+uyKCoTeKet04mHjAGumg0=";
+        };
+      })
+    else
+      prev.keymapp;
 }
