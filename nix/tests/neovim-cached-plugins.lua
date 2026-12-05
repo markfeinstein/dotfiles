@@ -2,6 +2,16 @@
 local ok, err = pcall(function()
 	assert(vim.version().prerelease, "the editor must remain on Neovim nightly")
 	assert(vim.v.errmsg == "", "startup error: " .. vim.v.errmsg)
+	assert(vim.fn.maparg("<C-h>", "t"):find("NavigateLeft", 1, true), "missing block-only Rex navigation")
+	assert(vim.g.dotfiles_override_loaded == true, "profile's extra Lua did not run")
+	local log = vim.lsp.log
+	log.set_level("info")
+	log.info("before-clear")
+	vim.cmd("LspLogClear!")
+	local path = log.get_filename()
+	assert(vim.uv.fs_stat(path).size == 0, "log not truncated")
+	log.info("after-clear")
+	assert(table.concat(vim.fn.readfile(path), "\n"):find("after-clear", 1, true), "log handle lost after clear")
 	assert(require("mark.treesitter").ensure_runtime())
 
 	local grammars = vim.json.decode(table.concat(vim.fn.readfile(vim.env.DOTFILES_TEST_GRAMMARS), "\n"))
@@ -43,6 +53,18 @@ local ok, err = pcall(function()
 	print(
 		string.format("PASS: nightly loaded %d cached grammars and %d optional plugin packages", #grammars, #optional)
 	)
+
+	local yaml_dir = vim.fn.tempname()
+	vim.fn.mkdir(yaml_dir)
+	for name, filetype in pairs({ ["compose.yaml"] = "yaml.docker-compose", ["buf.yaml"] = "buf-config" }) do
+		local path = vim.fs.joinpath(yaml_dir, name)
+		vim.fn.writefile({ "items: [one,two]" }, path)
+		vim.cmd.edit(vim.fn.fnameescape(path))
+		assert(vim.bo.filetype == filetype, "unexpected filetype for " .. name .. ": " .. vim.bo.filetype)
+		vim.cmd.write()
+		assert(vim.deep_equal(vim.fn.readfile(path), { "items: [one, two]" }), name .. " did not format on save")
+	end
+	print("PASS: Compose and Buf YAML format on save")
 end)
 
 if not ok then

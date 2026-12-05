@@ -114,6 +114,14 @@ interactively or with `--profile`; `DOTFILES_PROFILE` remains temporary. Host
 selection is never persisted because it is derived from the machine unless
 explicitly overridden.
 
+## Neovim editing shortcuts
+
+The pinned nightly has native multicursors: `Q` toggles one at the cursor,
+`zq*` places one at each match of the current word, and `zq*gvc` changes those
+matches together. Use Ctrl-Shift-L to clear them (Ctrl-L navigates panes).
+See `:help multicursor`. The statusline echoes a pending count or operator as
+you type, then shows the completed motion from Neovim's `CmdAtom` event.
+
 ## Neovim tooling groups
 
 Marksman uses hash-pinned upstream release executables on macOS and Linux,
@@ -326,6 +334,11 @@ curl -fsSL https://raw.githubusercontent.com/markfeinstein/dotfiles/main/bin/boo
   | /bin/sh -s -- --profile work \
       --flake github:OWNER/work-dotfiles/main --auth-github
 ```
+
+Rex 1.0 uses separate inactive-pane content and surface opacity controls;
+both default to 70%. Change them under Settings → Interface. To summon a
+terminal over other apps, record a global Quick Terminal shortcut in Settings
+→ Shortcuts. This is separate from the per-session scratch terminal on Cmd-backtick.
 
 ## Rex pickers
 

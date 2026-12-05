@@ -275,6 +275,28 @@ let
               system
               ;
           };
+          rex-lua = pkgs.runCommand "rex-lua-check" { nativeBuildInputs = [ pkgs.lua5_1 ]; } ''
+            ln -s ${../rex} rex
+            for test in ${../tests/rex}/*.lua; do
+              echo "Running $(basename "$test")"
+              lua "$test"
+            done
+            touch "$out"
+          '';
+          rex-rebuild =
+            pkgs.runCommand "rex-rebuild-check"
+              {
+                nativeBuildInputs = [
+                  pkgs.gawk
+                  pkgs.jq
+                  pkgs.python3
+                ];
+              }
+              ''
+                export PATH="${pkgs.bashNonInteractive}/bin:$PATH"
+                python ${./tests/rex-rebuild.py} ${../bin/rex/rebuild}
+                touch "$out"
+              '';
           rex-worker-labels =
             pkgs.runCommand "rex-worker-labels-check"
               {
@@ -457,7 +479,9 @@ let
             '';
           neovim-cached-plugins =
             let
-              home = homeConfigurations."${system}-personal";
+              home = homeConfigurations."${system}-personal".extendModules {
+                modules = [ { dotfiles.neovim.extraLuaConfig = "vim.g.dotfiles_override_loaded = true"; } ];
+              };
               upstreamPkgs = import nixpkgs {
                 inherit system;
                 config = nixpkgsConfig;
@@ -479,6 +503,8 @@ let
               export XDG_STATE_HOME="$HOME/.local/state"
               export XDG_CACHE_HOME="$HOME/.cache"
               export DOTFILES_TEST_GRAMMARS=${grammarNames}
+              unset REX_SESSION
+              export REX_BLOCK=fixture-block
               mkdir -p "$XDG_CONFIG_HOME" "$XDG_DATA_HOME/nvim/site/pack"
               ln -s ${home.config.dotfiles.neovim.finalConfigSource} "$XDG_CONFIG_HOME/nvim"
               ln -s ${home.config.xdg.dataFile."nvim/site/pack/hm".source} "$XDG_DATA_HOME/nvim/site/pack/hm"
@@ -486,6 +512,12 @@ let
                 -c 'lua dofile("${./tests/neovim-cached-plugins.lua}")'
               touch "$out"
             '';
+          neovim-motion-echo = pkgs.runCommand "neovim-motion-echo-check" { } ''
+            export HOME="$TMPDIR"
+            ${lib.getExe pkgs.neovim-unwrapped} --clean -i NONE -n \
+              -l ${./tests/neovim-motion-echo.lua} ${../nvim}
+            touch "$out"
+          '';
           neovim-cache-namespace =
             let
               home = homeConfigurations."${system}-personal";

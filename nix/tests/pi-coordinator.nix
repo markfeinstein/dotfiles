@@ -30,7 +30,8 @@ let
   };
   roleChecks = lib.all (
     name:
-    (settings base).subagents.agentOverrides.${name}.machine == "local"
+    (settings base).subagents.agentOverrides.${name}.machine
+    == (if name == "scout" then false else "local")
     && (settings base).subagents.agentOverrides.${name}.model == expectedModels.${name}
   ) (builtins.attrNames expectedModels);
 in
@@ -63,5 +64,6 @@ assert
   ));
 pkgs.runCommand "pi-coordinator-check" { } ''
   ${pkgs.python3}/bin/python ${./pi-coordinator-structure.py} ${../..}
+  ${pkgs.python3}/bin/python ${./rex-accept-worker.py} ${../../bin/rex/accept-worker.py}
   touch "$out"
 ''

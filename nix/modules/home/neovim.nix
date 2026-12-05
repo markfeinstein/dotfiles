@@ -258,7 +258,6 @@ let
         "vim.g.dotfiles_neovim_ai_enabled = ${if cfg.features.ai then "true" else "false"}"
         "vim.g.dotfiles_neovim_tooling = ${lib.generators.toLua { } toolingState}"
         "vim.g.dotfiles_obsidian = ${lib.generators.toLua { } obsidianConfig}"
-        "return true"
       ]
       ++ lib.optional (cfg.extraLuaConfig != "") cfg.extraLuaConfig
     )

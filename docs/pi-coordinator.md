@@ -13,8 +13,10 @@ managed worker lifecycle, missions, supervisor requests, artifacts, and results.
 Intercom remains for peer sessions. Rex supplies visible background tabs, not a
 second scheduler. There is no periodic manager LLM or automatic mutation replay.
 
-Six existing native roles default to `machine = "local"`: scout, researcher,
-evidence-auditor, worker, reviewer, and oracle. Their model choices are unchanged.
+Scouts run without a terminal tab by default, including async CI watchers. Async
+completion still wakes the parent. Use `options.machine: "local"` on the launch
+when you want a visible scout. Researcher, evidence-auditor, worker, reviewer,
+and oracle keep their visible placement; model choices are unchanged.
 Inside Rex, local placement opens a background tab; inside Herdr, Herdr takes
 precedence. Outside those supported terminals, launch fails closed. Writers need
 pre-created isolated worktrees: placed workers do not support pi-subagents'
@@ -49,6 +51,19 @@ strict mock Rex/Git executables, including reloads, custom labels, legacy state,
 and long names. `checks.aarch64-darwin.rex-worker-labels` runs it under Nix. These
 are mocked integration checks, not confirmation of live title hooks; they never
 rename operator tabs.
+
+## Retiring a worker
+
+After verifying a successful top-level async single worker, its coordinator runs
+`rex-accept-worker RUN_UUID --evidence "what I verified"`. It checks the
+pi-subagents status, placement journal, writer lease, current Rex block and
+process, and transcript modification time. A private acceptance receipt beside
+the worker transcript is written before issuing one block close. A sibling pane
+survives. The command does not delete the transcript, lease, or worktree.
+A missing or ambiguous record, changed transcript, focused worker, failed or
+pending review, or an existing receipt stops retirement. Keep human-taken-over
+workers; this is an explicit coordinator decision, not an inactivity sweep.
+Unplaced scouts and placements without per-run proof need no automatic close.
 
 ## Worker tab sounds
 

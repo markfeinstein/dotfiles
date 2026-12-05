@@ -122,6 +122,20 @@ let
       exec "$rex" "$@"
     '';
   };
+  rexRebuild = pkgs.writeShellApplication {
+    name = "rex-rebuild";
+    runtimeInputs = [
+      rexCli
+      pkgs.jq
+      pkgs.gawk
+    ];
+    text = builtins.readFile ../../../bin/rex/rebuild;
+  };
+  rexAcceptWorker = pkgs.writeShellApplication {
+    name = "rex-accept-worker";
+    runtimeInputs = [ rexCli ];
+    text = ''exec ${lib.getExe pkgs.python3} ${../../../bin/rex/accept-worker.py} "$@"'';
+  };
   rexLazygit = pkgs.writeShellApplication {
     name = "rex-lazygit";
     runtimeInputs = [
@@ -195,6 +209,8 @@ in
             rexPicker
             rexGhDash
             rexLazygit
+            rexAcceptWorker
+            rexRebuild
           ];
           file = {
             ".local/bin/rex-history-picker".source = lib.getExe rexHistoryPicker;
@@ -266,8 +282,17 @@ in
                 exit 1
               fi
 
-              if ! "$rex" --autostart=false config reload >/dev/null 2>&1; then
+              # Checking the installed Lua needs no server. Never mistake a bad
+              # config for a stopped server, or hide a running server's error.
+              if ! config_report="$("$rex" --autostart=false config check 2>&1)"; then
+                printf '%s\n' "$config_report" >&2
+                exit 1
+              fi
+              if ! "$rex" --autostart=false ls --json >/dev/null 2>&1; then
                 echo "Skipping Rex config reload: no available local server" >&2
+              elif ! "$rex" --autostart=false config reload; then
+                echo "Rex server rejected the config reload" >&2
+                exit 1
               else
                 local_apps="$(
                   "$rex" --autostart=false client ls --json 2>/dev/null |

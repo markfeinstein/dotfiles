@@ -509,7 +509,7 @@ function M.setup(context)
 					-- Text height uses the current window width. Preserve UI2's original
 					-- geometry before resizing so CmdlineLeave can still restore it.
 					save_cmd_win_config(win)
-					pcall(api.nvim_win_set_width, win, width)
+					pcall(api.nvim_win_resize, win, width, -1)
 				end
 				height = math.min(5, math.max(1, api.nvim_win_text_height(win).all))
 			else
