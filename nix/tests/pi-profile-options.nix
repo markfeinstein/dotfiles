@@ -68,7 +68,7 @@ let
     in
     agent.model == "claude-bridge/claude-${builtins.elemAt expected 0}-5-5"
     && agent.thinking == builtins.elemAt expected 1
-    && agent.machine == "local"
+    && agent.machine == (if role == "scout" then false else "local")
   ) (builtins.attrNames bridgeRoles);
 in
 assert (settings base).powerline.git.polling == "branch";

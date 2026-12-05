@@ -39,7 +39,7 @@
 - When work waits on outside state (CI, an Atlantis plan or apply, a transfer
   or deploy job, a review or approval), do not leave the user to ask for
   status. Start one bounded watcher that ends when the state changes or a
-  deadline passes and then reports back: in Pi, an async `scout` subagent that
+  deadline passes and then reports back: in Pi, an async `scout` without a tab by default that
   runs a blocking command such as `gh pr checks --watch --fail-fast`,
   `gh run watch`, or a timed status loop, since its completion wakes this
   session. Say what it watches, its deadline, and what happens next. Never

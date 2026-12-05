@@ -52,7 +52,8 @@ in
       "cursor-agent".disabled = true;
       "cursor-agent-writer".disabled = true;
       scout = {
-        machine = "local";
+        # Async scouts still notify Pi; request a visible tab per launch.
+        machine = false;
         model = "openai-codex/gpt-6-luna";
         thinking = "low";
       };
