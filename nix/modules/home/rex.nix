@@ -122,6 +122,11 @@ let
       exec "$rex" "$@"
     '';
   };
+  rexAcceptWorker = pkgs.writeShellApplication {
+    name = "rex-accept-worker";
+    runtimeInputs = [ rexCli ];
+    text = ''exec ${lib.getExe pkgs.python3} ${../../../bin/rex/accept-worker.py} "$@"'';
+  };
   rexLazygit = pkgs.writeShellApplication {
     name = "rex-lazygit";
     runtimeInputs = [
@@ -195,6 +200,7 @@ in
             rexPicker
             rexGhDash
             rexLazygit
+            rexAcceptWorker
           ];
           file = {
             ".local/bin/rex-history-picker".source = lib.getExe rexHistoryPicker;
