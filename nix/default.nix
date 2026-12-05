@@ -52,6 +52,7 @@ let
     package:
     builtins.elem (lib.getName package) [
       "1password-cli"
+      "keymapp"
       "claude-code"
       "copilot-language-server"
       "terraform"
