@@ -24,7 +24,12 @@ let
     "tailscale-app"
     "discord"
     "libation"
-    "solidcraft"
+    {
+      name = "solidcraft";
+      # Homebrew skips auto-updating casks during bundle upgrades unless they
+      # are marked greedy; keep the installed app on the latest cask release.
+      greedy = true;
+    }
     "mark/dotfiles/mitcad"
     navigatorCask
     "raspberry-pi-imager"
