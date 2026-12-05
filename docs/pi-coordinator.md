@@ -13,8 +13,10 @@ managed worker lifecycle, missions, supervisor requests, artifacts, and results.
 Intercom remains for peer sessions. Rex supplies visible background tabs, not a
 second scheduler. There is no periodic manager LLM or automatic mutation replay.
 
-Six existing native roles default to `machine = "local"`: scout, researcher,
-evidence-auditor, worker, reviewer, and oracle. Their model choices are unchanged.
+Scouts run without a terminal tab by default, including async CI watchers. Async
+completion still wakes the parent. Use `options.machine: "local"` on the launch
+when you want a visible scout. Researcher, evidence-auditor, worker, reviewer,
+and oracle keep their visible placement; model choices are unchanged.
 Inside Rex, local placement opens a background tab; inside Herdr, Herdr takes
 precedence. Outside those supported terminals, launch fails closed. Writers need
 pre-created isolated worktrees: placed workers do not support pi-subagents'

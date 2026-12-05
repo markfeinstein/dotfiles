@@ -30,7 +30,8 @@ let
   };
   roleChecks = lib.all (
     name:
-    (settings base).subagents.agentOverrides.${name}.machine == "local"
+    (settings base).subagents.agentOverrides.${name}.machine
+    == (if name == "scout" then false else "local")
     && (settings base).subagents.agentOverrides.${name}.model == expectedModels.${name}
   ) (builtins.attrNames expectedModels);
 in
