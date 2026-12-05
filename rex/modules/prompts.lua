@@ -68,8 +68,9 @@ return function(context)
           for _, block in ipairs(layer.blocks or {}) do
             local cwd = block.creator_name == terminal_creator and block_cwd(block.block_id) or nil
             if cwd ~= nil and inside(cwd, path) then
-              if not agent then return index end
-              fallback = fallback or index
+              local match = { index = index, block_id = block.block_id }
+              if not agent then return match end
+              fallback = fallback or match
             end
           end
         end
@@ -79,10 +80,12 @@ return function(context)
   end
 
   local function open_worktree(ctx, path, label)
-    local index = find_window(ctx.session_id, path)
-    if index ~= nil then
-      rex.client.queue("client.tab.goto", { index = index })
-      return { path = path, opened = false, index = index }
+    local match = find_window(ctx.session_id, path)
+    if match ~= nil then
+      local focused, err = rex.session.focus_block{ session_id = ctx.session_id, block_id = match.block_id }
+      if focused == nil then error("Unable to focus the worktree pane: " .. tostring(err), 0) end
+      rex.client.queue("client.tab.goto", { index = match.index })
+      return { path = path, opened = false, index = match.index, block_id = match.block_id }
     end
     local created, err = rex.session.new_window{
       session_id = ctx.session_id,

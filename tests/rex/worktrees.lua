@@ -1,7 +1,7 @@
 -- Run from the repository root with lua tests/rex/worktrees.lua.
 local actions, picks, inputs, execs, queued, created = {}, {}, {}, {}, {}, {}
 local pick_reply, input_reply = {}, {}
-local cwd_by_block = {}
+local cwd_by_block, focused = {}, {}
 local view = { windows = {} }
 local list_output = table.concat({
   "repo-root\t/h/dev/alpha\talpha\trepo root\t/h/dev/alpha/.git",
@@ -29,6 +29,7 @@ rex = {
   end },
   session = {
     view = function() return view end,
+    focus_block = function(args) table.insert(focused, args); return true end,
     new_window = function(args) table.insert(created, args); return { window_id = "window:new" } end,
   },
   layout = { block = function(spec) return spec end },
@@ -62,7 +63,8 @@ view = { windows = {
     { block_id = "block:agent", creator_name = "com.superlogical.terminal" } } } } },
   { label = "Floating tool", layers = { { kind = "floating", blocks = {
     { block_id = "block:float", creator_name = "com.superlogical.terminal" } } } } },
-  { label = "alpha · feat/x", layers = { { kind = "tiled", blocks = {
+  { label = "alpha · feat/x", focused_block_id = "block:me", layers = { { kind = "tiled", blocks = {
+    { block_id = "block:me", creator_name = "com.superlogical.terminal" },
     { block_id = "block:plain", creator_name = "com.superlogical.terminal" } } } } },
 } }
 cwd_by_block["block:agent"] = "/h/dev/alpha/feat-x"
@@ -70,6 +72,7 @@ cwd_by_block["block:float"] = "/h/dev/alpha/feat-x"
 cwd_by_block["block:plain"] = "/h/dev/alpha/feat-x/lib"
 result = switch({ session_id = "s", block_id = "block:me" })
 assert(not result.opened and result.index == 3)
+assert(focused[1].block_id == "block:plain" and focused[1].session_id == "s" and #created == 1)
 assert(queued[1].name == "client.tab.goto" and queued[1].args.index == 3)
 
 -- Cancelling is quiet.
