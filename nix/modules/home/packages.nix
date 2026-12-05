@@ -34,6 +34,9 @@ in
     gnuTimeout
     (requirePackage "git-project")
     (requirePackage "git-readonly")
+  ]
+  ++ lib.optionals pkgs.stdenv.hostPlatform.isDarwin [
+    pkgs.keymapp
   ];
 
   assertions = [
