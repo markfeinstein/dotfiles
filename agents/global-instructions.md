@@ -165,13 +165,13 @@
   activation unless the current request explicitly asks the LLM to run that
   class of operation. Editing, committing, or merging configuration does not
   authorize activation.
-- When the user does ask for a rebuild, run `rebuild` in a visible Rex split so
-  they can authenticate, for example `rex split -s "$REX_SESSION" -b "$REX_BLOCK"
-  --split=below --label rebuild --keep-open --wait -c <repo> --shell=none --
-  rebuild ...`. Always pass `--repo` and `--commit-message` with a Conventional
-  Commit subject (remote mode cannot commit). Never use `sudo -n` or call
-  `darwin-rebuild` directly. Report the `Result:` line. When the repository's
-  `AGENTS.md` gives a rebuild command, use that exact command.
+- On an explicit rebuild request, use `rex-rebuild` from the intended worktree
+  with the exact arguments prescribed for `rebuild` by the repository. It runs
+  that command in a visible split for authentication, prints the `Result:`
+  line, and closes only its own successful pane. Leave failures visible. Report
+  the result; never replay an uncertain rebuild. Pass `--repo` and
+  `--commit-message` with a Conventional Commit subject (remote mode cannot
+  commit). Never use `sudo -n` or call `darwin-rebuild` directly.
 - Give network-backed work a finite deadline. Retry transient failed reads
   only when useful within that deadline; do not retry indefinitely. A timed-out
   mutation has unknown outcome. Read back its exact target before considering

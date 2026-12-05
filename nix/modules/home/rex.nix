@@ -122,6 +122,15 @@ let
       exec "$rex" "$@"
     '';
   };
+  rexRebuild = pkgs.writeShellApplication {
+    name = "rex-rebuild";
+    runtimeInputs = [
+      rexCli
+      pkgs.jq
+      pkgs.gawk
+    ];
+    text = builtins.readFile ../../../bin/rex/rebuild;
+  };
   rexAcceptWorker = pkgs.writeShellApplication {
     name = "rex-accept-worker";
     runtimeInputs = [ rexCli ];
@@ -201,6 +210,7 @@ in
             rexGhDash
             rexLazygit
             rexAcceptWorker
+            rexRebuild
           ];
           file = {
             ".local/bin/rex-history-picker".source = lib.getExe rexHistoryPicker;

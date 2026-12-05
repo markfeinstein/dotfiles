@@ -283,6 +283,20 @@ let
             done
             touch "$out"
           '';
+          rex-rebuild =
+            pkgs.runCommand "rex-rebuild-check"
+              {
+                nativeBuildInputs = [
+                  pkgs.gawk
+                  pkgs.jq
+                  pkgs.python3
+                ];
+              }
+              ''
+                export PATH="${pkgs.bashNonInteractive}/bin:$PATH"
+                python ${./tests/rex-rebuild.py} ${../bin/rex/rebuild}
+                touch "$out"
+              '';
           rex-worker-labels =
             pkgs.runCommand "rex-worker-labels-check"
               {

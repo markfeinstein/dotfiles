@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Run only on an explicit rebuild request, from its intended working directory.
+set -euo pipefail
+anchor=${REX_BLOCK:?rex-rebuild needs the coordinator pane}
+if [[ ! $anchor =~ ^block:[0-9a-f-]{36}$ ]]; then
+  echo 'rex-rebuild: need a full Rex block ID' >&2
+  exit 2
+fi
+rebuild_bin=$(type -P rebuild)
+rex_cli=(rex --autostart=false)
+status=0
+created=$("${rex_cli[@]}" split -s "$anchor" -b "$anchor" --split=below --label rebuild \
+  --keep-open --wait --json -c "$PWD" --shell=none -- "$rebuild_bin" "$@") || status=$?
+# --wait writes the creation receipt before waiting. Do not guess by label,
+# position, or active pane if creation/wait was interrupted.
+if ! block=$(jq -ers --arg anchor "$anchor" '
+  .[0].block_ids | map(select(. != $anchor)) | select(length == 1) | .[0]
+  | select(type == "string" and test("^block:[0-9a-f-]{36}$"))
+' <<<"$created"); then
+  echo 'rex-rebuild: no unique creation receipt; inspect Rex before retrying' >&2
+  ((status != 0)) || status=1
+  exit "$status"
+fi
+result=$("${rex_cli[@]}" capture -s "$anchor" -b "$block" --trim --unwrap |
+  awk '/^Result: / { line = $0 } END { if (line) print line }') || result=''
+[[ -z $result ]] || printf '%s\n' "$result"
+if ((status != 0)); then
+  echo "rex-rebuild: exit $status; leaving $block for inspection" >&2
+  exit "$status"
+fi
+if [[ -z $result ]] || ! "${rex_cli[@]}" block call -s "$anchor" -b "$block" process |
+    jq -e '.last_exit.exit_code == 0' >/dev/null; then
+  echo "rex-rebuild: no confirmed success and Result: line; leaving $block" >&2
+  exit 1
+fi
+"${rex_cli[@]}" block close -s "$anchor" "$block"
