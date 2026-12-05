@@ -62,11 +62,11 @@ justifies the startup, supervision, and review cost.
 - On completion, read artifacts and verify the requested observable outcome.
   A successful worker receipt, commit, test exit, or delegation return alone is
   not acceptance. Record evidence and gaps before scheduling dependent work.
-- When a worker's run ends, close its Rex tab once the result is accepted. If
-  the user asked to keep it or acceptance is pending, rename it with
-  `rex window rename` to show the run has ended. A `contact_supervisor` call
-  from an ended run is never delivered and has no timeout, so the tab hangs
-  until it is closed.
+- For an accepted local Rex worker, run `rex-accept-worker RUN_UUID --evidence
+  "what I verified"` from the owning coordinator. It records acceptance and
+  closes only the original block. Skip it for kept, failed, pending, or
+  human-taken-over work. On refusal or uncertain outcome, leave it alone;
+  never substitute a tab close, match by label, or retry a timed-out close.
 - For outside systems (CI, Atlantis, review bots), use a bounded watcher such
   as `gh pr checks --watch --fail-fast` or one timed check, not repeated
   `sleep` loops.

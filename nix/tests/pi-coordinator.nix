@@ -64,5 +64,6 @@ assert
   ));
 pkgs.runCommand "pi-coordinator-check" { } ''
   ${pkgs.python3}/bin/python ${./pi-coordinator-structure.py} ${../..}
+  ${pkgs.python3}/bin/python ${./rex-accept-worker.py} ${../../bin/rex/accept-worker.py}
   touch "$out"
 ''

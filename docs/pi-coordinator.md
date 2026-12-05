@@ -52,6 +52,19 @@ and long names. `checks.aarch64-darwin.rex-worker-labels` runs it under Nix. The
 are mocked integration checks, not confirmation of live title hooks; they never
 rename operator tabs.
 
+## Retiring a worker
+
+After verifying a successful top-level async single worker, its coordinator runs
+`rex-accept-worker RUN_UUID --evidence "what I verified"`. It checks the
+pi-subagents status, placement journal, writer lease, current Rex block and
+process, and transcript modification time. A private acceptance receipt beside
+the worker transcript is written before issuing one block close. A sibling pane
+survives. The command does not delete the transcript, lease, or worktree.
+A missing or ambiguous record, changed transcript, focused worker, failed or
+pending review, or an existing receipt stops retirement. Keep human-taken-over
+workers; this is an explicit coordinator decision, not an inactivity sweep.
+Unplaced scouts and placements without per-run proof need no automatic close.
+
 ## Worker tab sounds
 
 The `rex-worker-mute` Pi extension mutes a worker's tab in every connected Mac
