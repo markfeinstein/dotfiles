@@ -132,6 +132,7 @@ let
   infrastructureRuntimePackages = [
     pkgs.buf
     pkgs.docker-language-server
+    pkgs.terraform
     pkgs.terraform-ls
     pkgs.tofu-ls
   ];

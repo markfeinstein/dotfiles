@@ -31,6 +31,8 @@ local formatters_by_ft = {
 	nix = { "nixfmt" },
 	nu = { "nufmt" },
 	sh = { "shfmt" },
+	terraform = { "terraform_fmt" },
+	["terraform-vars"] = { "terraform_fmt" },
 }
 
 if tooling.go then

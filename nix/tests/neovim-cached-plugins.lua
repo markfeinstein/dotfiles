@@ -159,6 +159,24 @@ local ok, err = pcall(function()
 	end), "Terraform filetype did not enable terraformls")
 	print("PASS: new Terraform buffers enable terraformls")
 
+	local terraform_dir = vim.fn.tempname()
+	vim.fn.mkdir(terraform_dir)
+	local terraform_path = vim.fs.joinpath(terraform_dir, "main.tf")
+	vim.fn.writefile({ 'resource "example" "thing" {', 'name="value"', "}" }, terraform_path)
+	vim.cmd.edit(vim.fn.fnameescape(terraform_path))
+	vim.cmd.write()
+	assert(
+		vim.wait(2000, function()
+			return vim.deep_equal(vim.fn.readfile(terraform_path), {
+				'resource "example" "thing" {',
+				'  name = "value"',
+				"}",
+			})
+		end),
+		"Terraform did not format on save"
+	)
+	print("PASS: Terraform formats on save")
+
 	local tofu_dir = vim.fs.joinpath(vim.fn.tempname(), "tofu", "infra")
 	vim.fn.mkdir(vim.fs.joinpath(tofu_dir, ".terraform"), "p")
 	local tofu_path = vim.fs.joinpath(tofu_dir, "main.tf")
