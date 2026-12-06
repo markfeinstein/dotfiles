@@ -1,4 +1,42 @@
 -- Run through the configured nightly entry point with an isolated HOME.
+local function check_progress_exit()
+	local api = vim.api
+	local buf = api.nvim_create_buf(false, true)
+	local extra = api.nvim_create_buf(false, true)
+	local function start(name)
+		local id = assert(vim.lsp.start({ name = name, cmd = { "terraform-ls", "serve" } }, { bufnr = buf }))
+		local client = assert(vim.lsp.get_client_by_id(id))
+		assert(vim.wait(5000, function() return client.initialized end), name .. " failed to initialize")
+		return client
+	end
+	local survivor, first = start("survivor"), start("first")
+	assert(vim.lsp.buf_attach_client(extra, survivor.id))
+	local send, last = api.nvim_ui_send, nil
+	api.nvim_ui_send = function(sequence)
+		if sequence:find("id=nvim/lsp", 1, true) then last = sequence end
+	end
+	local function begin(client)
+		api.nvim_exec_autocmds("LspProgress", { data = {
+			client_id = client.id,
+			params = { token = "index", value = { kind = "begin", title = "Indexing" } },
+		} })
+	end
+	begin(survivor)
+	begin(first)
+	vim.lsp.buf_detach_client(extra, survivor.id)
+	first:stop(true) -- no matching workDoneProgress/end
+	local remaining = vim.base64.encode("survivor: Indexing")
+	assert(vim.wait(5000, function() return last and last:find("msg=" .. remaining, 1, true) end),
+		"exiting one client should leave the detached-but-live client's progress visible")
+	survivor:stop(true)
+	assert(vim.wait(5000, function() return last and last:find("state=clear:id=nvim/lsp", 1, true) end),
+		"exiting the last client should clear the Rex record")
+	api.nvim_ui_send = send
+	api.nvim_buf_delete(extra, { force = true })
+	api.nvim_buf_delete(buf, { force = true })
+	print("PASS: LSP exits clear only their own progress and clear Rex after the last exit")
+end
+
 local ok, err = pcall(function()
 	assert(vim.version().prerelease, "the editor must remain on Neovim nightly")
 	assert(vim.v.errmsg == "", "startup error: " .. vim.v.errmsg)
@@ -29,6 +67,21 @@ local ok, err = pcall(function()
 	assert(not argv or argv[1] ~= "rex", "local file sent to Rex")
 	vim.env.PATH, vim.system = old_path, system
 	print("PASS: gx and :Open route web URLs to Rex without overriding file or custom openers")
+
+	check_progress_exit()
+
+	local grep_file = vim.fn.tempname()
+	vim.fn.writefile({ "quickfix fixture" }, grep_file)
+	local function grep(pattern)
+		vim.cmd("silent grep! " .. pattern .. " " .. vim.fn.fnameescape(grep_file))
+		return vim.v.shell_error, vim.fn.getqflist()
+	end
+	assert(vim.fs.basename(vim.o.shell) == "nu")
+	local code, matches = grep("fixture")
+	assert(code == 0 and #matches == 1 and matches[1].valid == 1 and matches[1].lnum == 1)
+	code, matches = grep("no_match")
+	assert(code == 1 and #matches == 0)
+	print("PASS: Nushell grep populates quickfix and preserves no-match exit status")
 
 	local log = vim.lsp.log
 	log.set_level("info")
@@ -98,6 +151,13 @@ local ok, err = pcall(function()
 		vim.cmd("bwipeout!")
 	end
 	print("PASS: ordinary edits have recovery swap; credential edits have no swap or persistent undo")
+
+	vim.cmd.edit(vim.fn.fnameescape(vim.fn.tempname() .. ".tf"))
+	assert(vim.bo.filetype == "terraform", "new *.tf detected as " .. vim.bo.filetype)
+	assert(vim.wait(2000, function()
+		return vim.lsp.is_enabled("terraformls")
+	end), "Terraform filetype did not enable terraformls")
+	print("PASS: new Terraform buffers enable terraformls")
 
 	local yaml_dir = vim.fn.tempname()
 	vim.fn.mkdir(yaml_dir)

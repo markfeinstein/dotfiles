@@ -1,7 +1,10 @@
 vim.g.mapleader = " "
 
 local shell_name = vim.fs.basename(vim.o.shell)
-if shell_name == "zsh" and vim.o.shellcmdflag == "-c" then
+if shell_name == "nu" then
+	-- :grep and :make need both streams in an errorfile, with the tool's exit status intact.
+	vim.o.shellpipe = "out+err> %s"
+elseif shell_name == "zsh" and vim.o.shellcmdflag == "-c" then
 	-- Neovim's Nix wrapper prepends runtime tools (including fd) to PATH, but
 	-- zsh startup files can replace PATH for noninteractive string commands.
 	-- Keep the user's shell and only skip startup files for the default zsh -c path.

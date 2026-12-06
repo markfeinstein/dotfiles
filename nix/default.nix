@@ -503,6 +503,7 @@ let
               export XDG_DATA_HOME="$HOME/.local/share"
               export XDG_STATE_HOME="$HOME/.local/state"
               export XDG_CACHE_HOME="$HOME/.cache"
+              export SHELL=${lib.getExe pkgs.nushell}
               export DOTFILES_TEST_GRAMMARS=${grammarNames}
               unset REX_SESSION
               export REX_BLOCK=fixture-block

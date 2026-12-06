@@ -4,6 +4,7 @@ function M.setup(context)
 	local api = context.api
 	local augroup = context.augroup
 	local log = require("mark.log").get("ui_progress")
+	local timer = require("mark.timer")
 	local native_progress = context.native_progress
 	local rex_program_status = context.rex_program_status
 
@@ -42,11 +43,11 @@ function M.setup(context)
 		return text, percent, #tasks
 	end
 
-	local function update_lsp_progress(finished_name)
+	local function update_lsp_progress(finished_message, finished_status)
 		local text, percent, task_count = current_lsp_progress()
 		if task_count == 0 then
 			if lsp_progress.native_active then
-				native_progress("LSP", finished_name .. ": Ready", "success", 100)
+				native_progress("LSP", finished_message, finished_status, 100)
 				lsp_progress.native_active = nil
 				lsp_progress.native_text = nil
 				lsp_progress.native_percent = nil
@@ -73,9 +74,34 @@ function M.setup(context)
 		}) or lsp_progress.rex_active
 	end
 
+	-- Progress belongs to a client, not a buffer. LspDetach also fires when a
+	-- healthy client loses one buffer, and may never fire if initialization fails.
+	-- Only watch while work is pending; this also covers plugin-started clients
+	-- without replacing any server's on_exit callback.
+	local function watch_clients()
+		if not next(lsp_progress.tasks) then
+			timer.cancel_slot(lsp_progress, "client_watch")
+		elseif not lsp_progress.client_watch then
+			timer.replace(lsp_progress, "client_watch", 1000, function()
+				local removed = false
+				for key, task in pairs(lsp_progress.tasks) do
+					if not vim.lsp.get_client_by_id(task.client_id) then
+						lsp_progress.tasks[key] = nil
+						removed = true
+					end
+				end
+				if removed then
+					update_lsp_progress("Language server stopped", "cancel")
+				end
+				watch_clients()
+			end)
+		end
+	end
+
 	api.nvim_create_autocmd("VimLeavePre", {
 		group = augroup,
 		callback = function()
+			timer.cancel_slot(lsp_progress, "client_watch")
 			if lsp_progress.native_active then
 				native_progress("LSP", "LSP canceled", "cancel", 100)
 				lsp_progress.native_active = nil
@@ -105,6 +131,7 @@ function M.setup(context)
 				lsp_progress.next_seq = lsp_progress.next_seq + 1
 				lsp_progress.tasks[task_key] = {
 					client = name,
+					client_id = client_id,
 					title = value.title or "",
 					message = value.message or "",
 					percentage = value.percentage,
@@ -124,7 +151,8 @@ function M.setup(context)
 				lsp_progress.tasks[task_key] = nil
 			end
 
-			update_lsp_progress(name)
+			update_lsp_progress(name .. ": Ready", "success")
+			watch_clients()
 		end,
 	})
 end
