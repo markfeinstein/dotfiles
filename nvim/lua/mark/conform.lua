@@ -60,6 +60,20 @@ end
 
 M.opts = {
 	default_format_opts = { lsp_format = "fallback" },
+	format_on_save = function(bufnr)
+		if not vim.g.format_on_save or vim.b[bufnr].disable_autoformat then
+			return
+		end
+
+		local conform = require("conform")
+		local formatters, use_lsp = conform.list_formatters_to_run(bufnr)
+		if #formatters == 0 and not use_lsp then
+			return
+		end
+
+		return { timeout_ms = 500 }
+	end,
+	notify_no_formatters = false,
 	formatters = {
 		gofumpt = {
 			env = { GOFUMPT_SPLIT_LONG_LINES = "on" },
@@ -70,9 +84,5 @@ M.opts = {
 	},
 	formatters_by_ft = formatters_by_ft,
 }
-
-function M.should_format_on_save(filetype)
-	return filetype ~= "_" and filetype ~= "*" and M.opts.formatters_by_ft[filetype] ~= nil
-end
 
 return M
