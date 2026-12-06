@@ -10,7 +10,10 @@ vim.g.format_on_save = true
 local ensure_conform = lazy.setup_once("conform.nvim", "conform", function(conform)
 	conform.setup(conform_opts)
 	vim.o.formatexpr = conform.formatexpr
-end, "BufWritePre/format keymap")
+end, "startup/format keymap")
+
+-- Native format_on_save must be registered before the first write.
+ensure_conform("startup")
 
 vim.keymap.set({ "n", "x" }, "<leader>cf", function()
 	if not ensure_conform() then
@@ -19,20 +22,13 @@ vim.keymap.set({ "n", "x" }, "<leader>cf", function()
 	require("conform").format({ async = true })
 end, { desc = "Format" })
 
-vim.api.nvim_create_autocmd("BufWritePre", {
-	group = vim.api.nvim_create_augroup("conform_format_on_save"),
-	callback = function(ev)
-		local ft = vim.bo[ev.buf].filetype
-		if not vim.g.format_on_save or vim.bo[ev.buf].buftype ~= "" or not conform_config.should_format_on_save(ft) then
-			return
-		end
-		if not ensure_conform() then
-			return
-		end
-		require("conform").format({ bufnr = ev.buf, timeout_ms = 500 })
-	end,
-	desc = "Format on save",
-})
+vim.api.nvim_create_user_command("FormatDisableBuffer", function()
+	vim.b.disable_autoformat = true
+end, { desc = "Disable format on save for the current buffer" })
+
+vim.api.nvim_create_user_command("FormatEnableBuffer", function()
+	vim.b.disable_autoformat = false
+end, { desc = "Enable format on save for the current buffer" })
 
 -- Linting
 
