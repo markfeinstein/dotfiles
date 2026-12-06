@@ -102,13 +102,3 @@ vim.api.nvim_create_autocmd("BufWritePre", {
 		vim.fs.mkdir(vim.fn.fnamemodify(file, ":p:h"), { parents = true })
 	end,
 })
-
--- Resize splits if window got resized.
-vim.api.nvim_create_autocmd("VimResized", {
-	group = sync_group,
-	callback = function()
-		local current_tab = vim.fn.tabpagenr()
-		vim.cmd("tabdo wincmd =")
-		vim.cmd("tabnext " .. current_tab)
-	end,
-})

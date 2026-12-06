@@ -62,13 +62,12 @@ assert(picked.items[2].title == "a.example/one?tab=files#L10")
 assert(queued[#queued].action == "client.url.open")
 assert(queued[#queued].args.url == "https://a.example/one?tab=files#L10")
 
--- Copy sends the URL to the clipboard on stdin; background keeps the browser behind.
+-- Only copy invokes a host process; never open a URL on the server host.
 pick_reply = { "1" }
 run({ block_id = "block:b" }, { mode = "copy" })
 assert(execs[#execs].argv[1] == "/usr/bin/pbcopy" and execs[#execs].opts.stdin == "https://b.example/two")
-run({ block_id = "block:b" }, { mode = "background" })
-assert(execs[#execs].argv[2] == "-g" and execs[#execs].argv[3] == "https://b.example/two")
-assert(picked.title == "Open URL in the background")
+assert(not pcall(run, { block_id = "block:b" }, { mode = "background" }))
+assert(#execs == 1)
 assert(not pcall(run, { block_id = "block:b" }, { mode = "print" }))
 
 -- Cancelling is quiet.

@@ -4,6 +4,32 @@ local ok, err = pcall(function()
 	assert(vim.v.errmsg == "", "startup error: " .. vim.v.errmsg)
 	assert(vim.fn.maparg("<C-h>", "t"):find("NavigateLeft", 1, true), "missing block-only Rex navigation")
 	assert(vim.g.dotfiles_override_loaded == true, "profile's extra Lua did not run")
+	-- Exercise the real :Open and gx entry points, stopping at process launch.
+	local bin = vim.fn.tempname()
+	vim.fn.mkdir(bin)
+	assert(vim.uv.fs_symlink(vim.v.progpath, bin .. "/rex"))
+	local old_path, system, argv = vim.env.PATH, vim.system, nil
+	vim.env.PATH = bin .. ":" .. old_path
+	vim.system = function(cmd)
+		argv = cmd
+		return { wait = function() return { code = 0 } end }
+	end
+	local url = "http://localhost:8080/a?q=one&b=two"
+	vim.cmd.Open(url)
+	assert(vim.deep_equal(argv, { "rex", "--autostart=false", "open", "--", url }), ":Open didn't use Rex")
+	vim.api.nvim_buf_set_lines(0, 0, -1, false, { url })
+	argv = nil
+	vim.cmd.normal("gx")
+	assert(argv and argv[1] == "rex" and argv[#argv] == url, "gx didn't preserve the URL")
+	vim.cmd("enew!")
+	vim.ui.open(url, { cmd = { "custom-open" } })
+	assert(vim.deep_equal(argv, { "custom-open", url }), "explicit opener overridden")
+	argv = nil
+	vim.ui.open("local.txt")
+	assert(not argv or argv[1] ~= "rex", "local file sent to Rex")
+	vim.env.PATH, vim.system = old_path, system
+	print("PASS: gx and :Open route web URLs to Rex without overriding file or custom openers")
+
 	local log = vim.lsp.log
 	log.set_level("info")
 	log.info("before-clear")

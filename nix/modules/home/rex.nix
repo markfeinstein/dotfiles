@@ -81,6 +81,7 @@ let
         scrollbackEditor = lib.getExe managedNeovim;
         gitProject = lib.getExe pkgs.git-project;
         terminalCommand = lib.getExe rexNushell;
+        nvimSessionsDir = lib.generators.toLua { } "${config.xdg.stateHome}/nvim/rex-sessions";
       }
       ''
         cp -R ${../../../rex} "$out"
@@ -90,6 +91,7 @@ let
           --replace-fail '@scrollback_editor@' "$scrollbackEditor" \
           --replace-fail '@git_project@' "$gitProject" \
           --replace-fail '@terminal_command@' "$terminalCommand" \
+          --replace-fail '"@nvim_sessions_dir@"' "$nvimSessionsDir" \
           --replace-fail \
             'local password_picker_enabled = false' \
             'local password_picker_enabled = ${if cfg.passwordPicker.enable then "true" else "false"}'

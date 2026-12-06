@@ -519,6 +519,13 @@ let
               -l ${./tests/neovim-motion-echo.lua} ${../nvim}
             touch "$out"
           '';
+          neovim-rex-resume = pkgs.runCommand "neovim-rex-resume-check" { } ''
+            export HOME="$TMPDIR"
+            export XDG_STATE_HOME="$HOME/state"
+            ${lib.getExe pkgs.neovim-unwrapped} --clean -i NONE -n \
+              -l ${./tests/neovim-rex-resume.lua} ${../nvim}
+            touch "$out"
+          '';
           neovim-cache-namespace =
             let
               home = homeConfigurations."${system}-personal";

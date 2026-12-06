@@ -20,6 +20,14 @@ local terminal_shell = "com.superlogical.terminal.shell"
 local terminal_command = "@terminal_command@"
 local terminal_native_navigation_blocks = {}
 
+-- -S executes a script. Trust only checkpoint files from Neovim's private
+-- state directory, and only after the editor explicitly reports one.
+if rex.match and rex.match.under then
+  rex.set("resume.trust.nvim", {
+    command = { "nvim", "-S", rex.match.under("@nvim_sessions_dir@") },
+  })
+end
+
 local config_source = debug.getinfo(1, "S").source
 local config_path = config_source:sub(1, 1) == "@" and config_source:sub(2) or config_source
 local config_directory = config_path:match("^(.*)/[^/]+$") or "."

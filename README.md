@@ -122,6 +122,22 @@ matches together. Use Ctrl-Shift-L to clear them (Ctrl-L navigates panes).
 See `:help multicursor`. The statusline echoes a pending count or operator as
 you type, then shows the completed motion from Neovim's `CmdAtom` event.
 
+Inside Rex, `gx` and `:Open` send HTTP(S) URLs to the viewing client via
+`rex open`, including forwarding `localhost` links back to the editor host.
+File paths, other URI schemes, and opening links outside Rex keep Neovim's
+normal behavior. The Rex scrollback picker opens on the client too; it has no
+background-open mode because the client cannot request that from the browser.
+
+In a Rex terminal, run `:RexSessionSave work` to opt that editor pane into
+[Program Resume](https://www.superlogical.com/rex/docs/features/session-restore).
+After a Rex **server** restart, it can reopen the saved files, tabs, splits, and
+views. This is an explicit checkpoint, not autosave: unsaved edits and running
+`:terminal` jobs are not restored. Use `:RexSessionSave! work` to update it, or
+`:RexSessionForget` to clear the pane's resume record without deleting the
+checkpoint. You can still open it manually with `nvim -S <checkpoint-file>`.
+Only put trusted session scripts in `$XDG_STATE_HOME/nvim/rex-sessions`
+(default `~/.local/state/nvim/rex-sessions`); `-S` executes the file.
+
 ## Neovim tooling groups
 
 Marksman uses hash-pinned upstream release executables on macOS and Linux,

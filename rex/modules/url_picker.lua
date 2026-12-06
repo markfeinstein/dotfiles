@@ -8,7 +8,6 @@
 return function(context)
   local terminal_creator = context.terminal_creator
   local line_limit = context.line_limit or 20000
-  local open_bin = context.open_bin or "/usr/bin/open"
   local clipboard_bin = context.clipboard_bin or "/usr/bin/pbcopy"
 
   local M = {}
@@ -255,7 +254,6 @@ return function(context)
 
   local modes = {
     open = "Open URL from scrollback",
-    background = "Open URL in the background",
     copy = "Copy URL from scrollback",
   }
 
@@ -265,14 +263,9 @@ return function(context)
       return
     end
 
-    local argv = mode == "copy" and { clipboard_bin } or { open_bin, "-g", url }
-    local options = { timeout = 5, stdout = false, stderr = false }
-    if mode == "copy" then
-      options.stdin = url
-    end
-    local result, err = rex.exec(argv, options)
+    local result, err = rex.exec({ clipboard_bin }, { stdin = url, timeout = 5, stdout = false, stderr = false })
     if result == nil or not result.ok then
-      error("Unable to " .. (mode == "copy" and "copy" or "open") .. " the URL: " .. tostring(err or result.code), 0)
+      error("Unable to copy the URL: " .. tostring(err or (result and result.code)), 0)
     end
   end
 
@@ -280,13 +273,13 @@ return function(context)
     name = "open_url_picker",
     title = "Open URL from Scrollback",
     description = "Choose an HTTP(S) URL from the focused terminal's newest 20,000 lines in a native picker, "
-      .. "then open it (mode=background keeps the browser behind) or copy it (mode=copy).",
+      .. "then open it on the Rex client or copy it (mode=copy).",
     category = "Pane",
     keywords = "link url picker browser scrollback open copy native",
     args = { mode = "string?" },
     run = function(ctx, args)
       local mode = (args and args.mode) or "open"
-      if modes[mode] == nil then error("mode must be open, background, or copy", 0) end
+      if modes[mode] == nil then error("mode must be open or copy; Rex does not support background opens on the client", 0) end
       if ctx.block_id == nil then error("the URL picker needs a focused terminal pane", 0) end
       local candidates = M.extract(capture_html(ctx.block_id))
       if #candidates == 0 then
