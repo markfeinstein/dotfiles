@@ -352,7 +352,8 @@ local function setup_lsp(filetype, bufnr)
 
 	vim.lsp.config("*", {
 		capabilities = capabilities,
-		exit_timeout = 2000,
+		-- Do not let an unresponsive server stall :wq for seconds.
+		exit_timeout = 250,
 	})
 
 	vim.api.nvim_create_autocmd("LspAttach", {
