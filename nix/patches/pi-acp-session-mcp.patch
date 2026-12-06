@@ -1,7 +1,8 @@
-diff -ruN --exclude=node_modules --exclude=dist --exclude=AGENTS.md a/README.md b/README.md
---- a/README.md	1969-12-31 16:00:01
-+++ b/README.md	2026-11-01 11:18:51
-@@ -30,6 +30,9 @@
+diff --git a/README.md b/README.md
+index fa00ebb..dfdae6a 100644
+--- a/README.md
++++ b/README.md
+@@ -30,6 +30,9 @@ Expect some minor breaking changes.
    - Requires a pi version whose `get_session_stats` response includes `contextUsage`; otherwise no usage is reported
    - Right after compaction pi may not have a trustworthy token count yet, so the client keeps the previous value until the next model response
  - Skills are loaded by pi directly and are available in ACP sessions
@@ -11,7 +12,7 @@ diff -ruN --exclude=node_modules --exclude=dist --exclude=AGENTS.md a/README.md 
  - (Zed) `pi-acp` emits “startup info” block into the session (pi version, context, skills, prompts, extensions - similar to `pi` in the terminal). You can disable it by setting `quietStartup: true` in pi settings (`~/.pi/agent/settings.json` or `<project>/.pi/settings.json`). When `quietStartup` is enabled, `pi-acp` will still emit a 'New version available' message if the installed pi version is outdated.
  - (Zed) Session history is supported in Zed starting with [`v0.225.0`](https://zed.dev/releases/preview/0.225.0). Session loading / history maps to pi's session files. Sessions can be resumed both in `pi` and in the ACP client.
 
-@@ -199,7 +202,7 @@
+@@ -199,7 +202,7 @@ Project layout:
  ## Limitations
 
  - No ACP filesystem delegation (`fs/*`) and no ACP terminal delegation (`terminal/*`). pi reads/writes and executes locally.
@@ -20,18 +21,19 @@ diff -ruN --exclude=node_modules --exclude=dist --exclude=AGENTS.md a/README.md 
  - Assistant streaming is currently sent as `agent_message_chunk` (no separate thought stream).
  - Queue is implemented client-side and should work like pi's `one-at-a-time`
  - ~~ACP clients don't yet suport session history, but ACP sessions from `pi-acp` can be `/resume`d in pi directly~~
-diff -ruN --exclude=node_modules --exclude=dist --exclude=AGENTS.md a/src/acp/agent.ts b/src/acp/agent.ts
---- a/src/acp/agent.ts	1969-12-31 16:00:01
-+++ b/src/acp/agent.ts	2026-11-01 11:20:11
-@@ -27,6 +27,7 @@
+diff --git a/src/acp/agent.ts b/src/acp/agent.ts
+index fce55d5..ef72bc6 100644
+--- a/src/acp/agent.ts
++++ b/src/acp/agent.ts
+@@ -27,6 +27,7 @@ import { getAuthMethods } from './auth.js'
  import { SessionManager, type PiAcpSession } from './session.js'
  import { SessionStore } from './session-store.js'
  import { PiRpcProcess } from '../pi-rpc/process.js'
 +import { PiRpcMcpServerError } from '../pi-rpc/mcp-servers.js'
- import { listPiSessions, findPiSession } from './pi-sessions.js'
+ import { listPiSessions, findPiSession, readPiSessionTitle } from './pi-sessions.js'
  import { normalizePiAssistantText, normalizePiMessageText } from './translate/pi-messages.js'
  import { toolResultToText } from './translate/pi-tools.js'
-@@ -200,12 +201,16 @@
+@@ -200,12 +201,16 @@ export class PiAcpAgent implements ACPAgent {
          proc = await PiRpcProcess.spawn({
            cwd,
            sessionPath: stored.sessionFile,
@@ -49,7 +51,7 @@ diff -ruN --exclude=node_modules --exclude=dist --exclude=AGENTS.md a/src/acp/ag
          throw e
        }
 
-@@ -252,7 +257,7 @@
+@@ -255,7 +260,7 @@ export class PiAcpAgent implements ACPAgent {
        }),
        agentCapabilities: {
          loadSession: true,
@@ -58,7 +60,7 @@ diff -ruN --exclude=node_modules --exclude=dist --exclude=AGENTS.md a/src/acp/ag
          promptCapabilities: {
            image: true,
            audio: false,
-@@ -278,7 +283,6 @@
+@@ -281,7 +286,6 @@ export class PiAcpAgent implements ACPAgent {
      const fileCommands = loadSlashCommands(params.cwd)
      const enableSkillCommands = getEnableSkillCommands(params.cwd)
 
@@ -66,10 +68,11 @@ diff -ruN --exclude=node_modules --exclude=dist --exclude=AGENTS.md a/src/acp/ag
      const session = await this.sessions.create({
        cwd: params.cwd,
        mcpServers: params.mcpServers,
-diff -ruN --exclude=node_modules --exclude=dist --exclude=AGENTS.md a/src/acp/session.ts b/src/acp/session.ts
---- a/src/acp/session.ts	1969-12-31 16:00:01
-+++ b/src/acp/session.ts	2026-11-01 11:20:06
-@@ -18,6 +18,7 @@
+diff --git a/src/acp/session.ts b/src/acp/session.ts
+index 1c4156a..98aa7bc 100644
+--- a/src/acp/session.ts
++++ b/src/acp/session.ts
+@@ -18,6 +18,7 @@ import {
    type PiRpcEvent,
    type PiSessionStats
  } from '../pi-rpc/process.js'
@@ -77,7 +80,7 @@ diff -ruN --exclude=node_modules --exclude=dist --exclude=AGENTS.md a/src/acp/se
  import { maybeAuthRequiredError } from './auth-required.js'
  import { SessionStore } from './session-store.js'
  import { expandSlashCommand, type FileSlashCommand } from './slash-commands.js'
-@@ -212,11 +213,15 @@
+@@ -214,12 +215,16 @@ export class SessionManager {
      try {
        proc = await PiRpcProcess.spawn({
          cwd: params.cwd,
@@ -88,15 +91,18 @@ diff -ruN --exclude=node_modules --exclude=dist --exclude=AGENTS.md a/src/acp/se
      } catch (e) {
        if (e instanceof PiRpcSpawnError) {
          throw RequestError.internalError({ code: e.code }, e.message)
-+      }
+       }
 +      if (e instanceof PiRpcMcpServerError) {
 +        throw RequestError.invalidParams(e.message)
-       }
++      }
        throw e
      }
-diff -ruN --exclude=node_modules --exclude=dist --exclude=AGENTS.md a/src/pi-rpc/mcp-servers.ts b/src/pi-rpc/mcp-servers.ts
---- a/src/pi-rpc/mcp-servers.ts	1969-12-31 16:00:00
-+++ b/src/pi-rpc/mcp-servers.ts	2026-11-01 11:19:13
+
+diff --git a/src/pi-rpc/mcp-servers.ts b/src/pi-rpc/mcp-servers.ts
+new file mode 100644
+index 0000000..15ded95
+--- /dev/null
++++ b/src/pi-rpc/mcp-servers.ts
 @@ -0,0 +1,73 @@
 +import type { McpServer } from '@agentclientprotocol/sdk'
 +
@@ -171,9 +177,10 @@ diff -ruN --exclude=node_modules --exclude=dist --exclude=AGENTS.md a/src/pi-rpc
 +    )
 +  })
 +}
-diff -ruN --exclude=node_modules --exclude=dist --exclude=AGENTS.md a/src/pi-rpc/process.ts b/src/pi-rpc/process.ts
---- a/src/pi-rpc/process.ts	1969-12-31 16:00:01
-+++ b/src/pi-rpc/process.ts	2026-11-01 11:17:49
+diff --git a/src/pi-rpc/process.ts b/src/pi-rpc/process.ts
+index 160cc90..501f567 100644
+--- a/src/pi-rpc/process.ts
++++ b/src/pi-rpc/process.ts
 @@ -1,7 +1,10 @@
 +import type { McpServer } from '@agentclientprotocol/sdk'
  import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
@@ -185,7 +192,7 @@ diff -ruN --exclude=node_modules --exclude=dist --exclude=AGENTS.md a/src/pi-rpc
 
  export class PiRpcSpawnError extends Error {
    /** Underlying spawn error code, e.g. ENOENT, EACCES */
-@@ -101,6 +104,8 @@
+@@ -101,6 +104,8 @@ type SpawnParams = {
    cwd: string
    /** Optional override for `pi` executable name/path */
    piCommand?: string
@@ -194,7 +201,7 @@ diff -ruN --exclude=node_modules --exclude=dist --exclude=AGENTS.md a/src/pi-rpc
    /** If set, pi will persist the session to this exact file (via `--session <path>`). */
    sessionPath?: string
  }
-@@ -162,12 +167,22 @@
+@@ -162,12 +167,22 @@ export class PiRpcProcess {
      const args = ['--mode', 'rpc', '--no-themes']
      if (params.sessionPath) args.push('--session', params.sessionPath)
 
@@ -218,9 +225,11 @@ diff -ruN --exclude=node_modules --exclude=dist --exclude=AGENTS.md a/src/pi-rpc
      }) as ChildProcessWithoutNullStreams
 
      // Ensure spawn failures (e.g. ENOENT when pi isn't installed) are surfaced as a
-diff -ruN --exclude=node_modules --exclude=dist --exclude=AGENTS.md a/src/session-mcp-extension.ts b/src/session-mcp-extension.ts
---- a/src/session-mcp-extension.ts	1969-12-31 16:00:00
-+++ b/src/session-mcp-extension.ts	2026-11-01 11:17:40
+diff --git a/src/session-mcp-extension.ts b/src/session-mcp-extension.ts
+new file mode 100644
+index 0000000..de7cb01
+--- /dev/null
++++ b/src/session-mcp-extension.ts
 @@ -0,0 +1,15 @@
 +import { SESSION_MCP_SERVERS_ENV, type PiMcpServerRegistration } from './pi-rpc/mcp-servers.js'
 +
@@ -237,9 +246,11 @@ diff -ruN --exclude=node_modules --exclude=dist --exclude=AGENTS.md a/src/sessio
 +    pi.registerMcpServer(registration.name, registration.config)
 +  }
 +}
-diff -ruN --exclude=node_modules --exclude=dist --exclude=AGENTS.md a/test/unit/mcp-servers.test.ts b/test/unit/mcp-servers.test.ts
---- a/test/unit/mcp-servers.test.ts	1969-12-31 16:00:00
-+++ b/test/unit/mcp-servers.test.ts	2026-11-01 11:19:13
+diff --git a/test/unit/mcp-servers.test.ts b/test/unit/mcp-servers.test.ts
+new file mode 100644
+index 0000000..88b27b8
+--- /dev/null
++++ b/test/unit/mcp-servers.test.ts
 @@ -0,0 +1,99 @@
 +import test from 'node:test'
 +import assert from 'node:assert/strict'
@@ -340,9 +351,11 @@ diff -ruN --exclude=node_modules --exclude=dist --exclude=AGENTS.md a/test/unit/
 +    }
 +  ])
 +})
-diff -ruN --exclude=node_modules --exclude=dist --exclude=AGENTS.md a/test/unit/pi-rpc-mcp-servers.test.ts b/test/unit/pi-rpc-mcp-servers.test.ts
---- a/test/unit/pi-rpc-mcp-servers.test.ts	1969-12-31 16:00:00
-+++ b/test/unit/pi-rpc-mcp-servers.test.ts	2026-11-01 11:19:13
+diff --git a/test/unit/pi-rpc-mcp-servers.test.ts b/test/unit/pi-rpc-mcp-servers.test.ts
+new file mode 100644
+index 0000000..74e1113
+--- /dev/null
++++ b/test/unit/pi-rpc-mcp-servers.test.ts
 @@ -0,0 +1,78 @@
 +import test from 'node:test'
 +import assert from 'node:assert/strict'
@@ -422,9 +435,10 @@ diff -ruN --exclude=node_modules --exclude=dist --exclude=AGENTS.md a/test/unit/
 +    rmSync(root, { recursive: true, force: true })
 +  }
 +})
-diff -ruN --exclude=node_modules --exclude=dist --exclude=AGENTS.md a/tsup.config.ts b/tsup.config.ts
---- a/tsup.config.ts	1969-12-31 16:00:01
-+++ b/tsup.config.ts	2026-11-01 11:18:11
+diff --git a/tsup.config.ts b/tsup.config.ts
+index fcfc64c..b0d11f2 100644
+--- a/tsup.config.ts
++++ b/tsup.config.ts
 @@ -1,7 +1,10 @@
  import { defineConfig } from 'tsup'
 
