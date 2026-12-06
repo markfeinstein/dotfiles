@@ -112,6 +112,13 @@ local ok, err = pcall(function()
 	end
 	print("PASS: ordinary edits have recovery swap; credential edits have no swap or persistent undo")
 
+	vim.cmd.edit(vim.fn.fnameescape(vim.fn.tempname() .. ".tf"))
+	assert(vim.bo.filetype == "terraform", "new *.tf detected as " .. vim.bo.filetype)
+	assert(vim.wait(2000, function()
+		return vim.lsp.is_enabled("terraformls")
+	end), "Terraform filetype did not enable terraformls")
+	print("PASS: new Terraform buffers enable terraformls")
+
 	local yaml_dir = vim.fn.tempname()
 	vim.fn.mkdir(yaml_dir)
 	for name, filetype in pairs({ ["compose.yaml"] = "yaml.docker-compose", ["buf.yaml"] = "buf-config" }) do
