@@ -30,6 +30,19 @@ local ok, err = pcall(function()
 	vim.env.PATH, vim.system = old_path, system
 	print("PASS: gx and :Open route web URLs to Rex without overriding file or custom openers")
 
+	local grep_file = vim.fn.tempname()
+	vim.fn.writefile({ "quickfix fixture" }, grep_file)
+	local function grep(pattern)
+		vim.cmd("silent grep! " .. pattern .. " " .. vim.fn.fnameescape(grep_file))
+		return vim.v.shell_error, vim.fn.getqflist()
+	end
+	assert(vim.fs.basename(vim.o.shell) == "nu")
+	local code, matches = grep("fixture")
+	assert(code == 0 and #matches == 1 and matches[1].valid == 1 and matches[1].lnum == 1)
+	code, matches = grep("no_match")
+	assert(code == 1 and #matches == 0)
+	print("PASS: Nushell grep populates quickfix and preserves no-match exit status")
+
 	local log = vim.lsp.log
 	log.set_level("info")
 	log.info("before-clear")
