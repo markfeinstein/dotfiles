@@ -212,7 +212,29 @@ local server_specs = lsp_servers.specs
 local prepared_server_configs = {}
 
 local function prepare_server_config(server)
-	if server ~= "gopls" or prepared_server_configs[server] then
+	if prepared_server_configs[server] then
+		return
+	end
+	if server == "tofu_ls" then
+		-- nvim-lspconfig omits the legacy Terraform vars filetype; retain it
+		-- while using OpenTofu for every Terraform-family buffer.
+		local config = vim.lsp.config[server]
+		local filetypes = vim.deepcopy(config.filetypes or {})
+		for _, spec in ipairs(server_specs) do
+			if spec.name == server then
+				for _, filetype in ipairs(spec.filetypes) do
+					if not vim.list_contains(filetypes, filetype) then
+						filetypes[#filetypes + 1] = filetype
+					end
+				end
+				break
+			end
+		end
+		vim.lsp.config(server, { filetypes = filetypes })
+		prepared_server_configs[server] = true
+		return
+	end
+	if server ~= "gopls" then
 		return
 	end
 

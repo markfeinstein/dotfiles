@@ -4,7 +4,7 @@ local function check_progress_exit()
 	local buf = api.nvim_create_buf(false, true)
 	local extra = api.nvim_create_buf(false, true)
 	local function start(name)
-		local id = assert(vim.lsp.start({ name = name, cmd = { "terraform-ls", "serve" } }, { bufnr = buf }))
+		local id = assert(vim.lsp.start({ name = name, cmd = { "tofu-ls", "serve" } }, { bufnr = buf }))
 		local client = assert(vim.lsp.get_client_by_id(id))
 		assert(vim.wait(5000, function() return client.initialized end), name .. " failed to initialize")
 		return client
@@ -155,9 +155,32 @@ local ok, err = pcall(function()
 	vim.cmd.edit(vim.fn.fnameescape(vim.fn.tempname() .. ".tf"))
 	assert(vim.bo.filetype == "terraform", "new *.tf detected as " .. vim.bo.filetype)
 	assert(vim.wait(2000, function()
-		return vim.lsp.is_enabled("terraformls")
-	end), "Terraform filetype did not enable terraformls")
-	print("PASS: new Terraform buffers enable terraformls")
+		return vim.lsp.is_enabled("tofu_ls")
+	end), "Terraform filetype did not enable tofu_ls")
+	print("PASS: new Terraform buffers enable tofu_ls")
+
+	local tofu_dir = vim.fn.tempname()
+	vim.fn.mkdir(vim.fs.joinpath(tofu_dir, ".terraform"), "p")
+	local tofu_path = vim.fs.joinpath(tofu_dir, "main.tf")
+	vim.fn.writefile({ 'resource "example" "thing" {', 'name="value"', "}" }, tofu_path)
+	vim.cmd.edit(vim.fn.fnameescape(tofu_path))
+	assert(vim.bo.filetype == "terraform", "unexpected OpenTofu filetype: " .. vim.bo.filetype)
+	assert(vim.wait(5000, function()
+		return #vim.lsp.get_clients({ bufnr = 0, name = "tofu_ls" }) > 0
+	end), "Terraform file did not start tofu_ls")
+	assert(not vim.lsp.is_enabled("terraformls"), "Terraform file enabled the retired terraformls")
+	vim.cmd.write()
+	assert(
+		vim.wait(2000, function()
+			return vim.deep_equal(vim.fn.readfile(tofu_path), {
+				'resource "example" "thing" {',
+				'  name = "value"',
+				"}",
+			})
+		end),
+		"OpenTofu did not format on save"
+	)
+	print("PASS: Terraform files use tofu_ls and tofu fmt")
 
 	local yaml_dir = vim.fn.tempname()
 	vim.fn.mkdir(yaml_dir)

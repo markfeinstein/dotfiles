@@ -1,6 +1,7 @@
 local M = {}
 
 local tooling = vim.g.dotfiles_neovim_tooling or {}
+
 local all_specs = {
 	{ name = "bashls", filetypes = { "bash", "sh", "zsh" } },
 	{ name = "buf_ls", filetypes = { "proto", "buf-config" }, tooling = "infrastructure" },
@@ -60,8 +61,8 @@ local all_specs = {
 		tooling = "web",
 	},
 	{
-		name = "terraformls",
-		filetypes = { "hcl", "terraform", "terraform-vars" },
+		name = "tofu_ls",
+		filetypes = { "opentofu", "opentofu-vars", "terraform", "terraform-vars" },
 		tooling = "infrastructure",
 	},
 	{
