@@ -161,14 +161,9 @@ function M.setup(context)
 		end
 	end
 
-	-- Confirm dialog styling
-	-- Confirm dialogs (e.g., ":q" with unsaved changes) arrive as two events:
-	--   1. cmdline_show(prompt="[Y]es, (N)o, (C)ancel:") → synchronous, renders input
-	--   2. msg_show(kind="confirm") → fast event, deferred via vim.schedule
-	-- Because msg_show is always deferred, the question text is unavailable when
-	-- cmdline_show runs. The cmdline_show wrapper schedules a deferred callback
-	-- that runs AFTER msg_show (FIFO ordering), reads pending_confirm_text, and
-	-- upgrades the cmdline body with the question/buttons and nvim__redraw flush.
+	-- The question (msg_show) and buttons (cmdline_show) are separate events.
+	-- The question can arrive before CmdlineEnter or in a deferred handler, so
+	-- accept it both on the first draw and in the scheduled confirm upgrade.
 
 	-- Cmdline window styling
 
@@ -197,8 +192,10 @@ function M.setup(context)
 	}
 	local cmdline_search_counter = search_count.new_counter()
 
-	local function clear_confirm_state()
-		pending_confirm_text = nil
+	local function clear_confirm_state(keep_question)
+		if not keep_question then
+			pending_confirm_text = nil
+		end
 		cmdline_state.confirm_active = false
 		cmdline_state.confirm_question = nil
 		cmdline_state.confirm_buttons = nil
@@ -319,21 +316,8 @@ function M.setup(context)
 
 		-- Wrapper for cmdline_show to apply custom styling
 		cmdmod.cmdline_show = function(content, pos, firstc, prompt, indent, level, hl_id)
-			-- Suppress cmdheight during orig_show to prevent statusline shift.
-			-- Neovim 0.13 made 'cmdheight' tab-local, and vim._with({ o = { cmdheight = 0 } })
-			-- currently crashes in vim/_core/shared.lua because tab-local options are not
-			-- handled there yet. Save/restore manually instead.
-			local prev_cmdheight = vim.opt.cmdheight:get()
-			if prev_cmdheight ~= 0 then
-				vim.opt.cmdheight = 0
-			end
-			local ok, err = pcall(orig_show, content, pos, firstc, prompt, indent, level, hl_id)
-			if vim.opt.cmdheight:get() ~= prev_cmdheight then
-				vim.opt.cmdheight = prev_cmdheight
-			end
-			if not ok then
-				error(err, 0)
-			end
+			-- Current UI2 overlays taller prompts without changing 'cmdheight'.
+			orig_show(content, pos, firstc, prompt, indent, level, hl_id)
 			local win = get_valid_ui2_win(ui2.wins and ui2.wins.cmd)
 			local buf = get_valid_ui2_buf(ui2.bufs and ui2.bufs.cmd)
 			if not win or not buf then
@@ -348,14 +332,6 @@ function M.setup(context)
 					log.error("UI2 cmdline target still invalid after recovery")
 					return -- Still invalid after recovery, skip silently
 				end
-			end
-
-			-- orig_show temporarily raises 'cmdheight'; restoring it to 0 causes
-			-- UI2's OptionSet handler to hide the native cmd window. Unhide it on
-			-- every redraw, not only when our title/border config changes.
-			local cfg_ok, cfg = pcall(api.nvim_win_get_config, win)
-			if cfg_ok and cfg.hide then
-				pcall(api.nvim_win_set_config, win, { hide = false })
 			end
 
 			-- Reset body/cursor adjustments for new cmdline content.
@@ -676,7 +652,7 @@ function M.setup(context)
 	-- Reset cmdline styling state for a fresh session.
 	api.nvim_create_autocmd("CmdlineEnter", {
 		group = augroup,
-		callback = function()
+		callback = function(ev)
 			cmdline_generation = cmdline_generation + 1
 			cmdline_state.source_buf = api.nvim_get_current_buf()
 			cmdline_state.prefix_offset = 0
@@ -687,7 +663,8 @@ function M.setup(context)
 			cmdline_state.last_wh = nil
 			cmdline_state.last_height = nil
 			cmdline_state.has_extmarks = false
-			clear_confirm_state()
+			-- Neovim can emit the question before entering the '-' prompt.
+			clear_confirm_state(ev.match == "-")
 			restore_confirm_cursor()
 		end,
 	})

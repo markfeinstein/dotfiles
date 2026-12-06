@@ -64,7 +64,23 @@ vim.o.virtualedit = "block"
 vim.o.pumborder = "rounded"
 vim.o.winborder = "rounded"
 vim.o.previewpopup = "height:12,width:80"
-vim.o.swapfile = false
+-- Keep Neovim's default swap recovery for ordinary files (and respect -n).
+-- Don't persist drafts from credential files, pass/sops edit sessions, or stdin.
+local function no_recovery_files(ev)
+	vim.bo[ev.buf].swapfile = false
+	vim.bo[ev.buf].undofile = false
+end
+local recovery_group = vim.api.nvim_create_augroup("private_buffer_recovery", {})
+vim.api.nvim_create_autocmd({ "BufReadPre", "BufNewFile", "BufFilePost" }, {
+	group = recovery_group,
+	pattern = {
+		".env", ".env.*", "*.pem", "*.key", "*.p12", "*.pfx", "*.gpg",
+		"credentials.json", "secrets.json", "*/.ssh/*", "*/sops/age/keys.txt",
+		"*/pass.*/*", "*/sops-*/*", "*.sops.*",
+	},
+	callback = no_recovery_files,
+})
+vim.api.nvim_create_autocmd("StdinReadPre", { group = recovery_group, callback = no_recovery_files })
 
 -- Hide the statusline only while a startup file is being read. Showing it
 -- earlier can expose a provisional full path; an empty startup stays visible.

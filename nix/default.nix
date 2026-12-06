@@ -519,6 +519,12 @@ let
               -l ${./tests/neovim-motion-echo.lua} ${../nvim}
             touch "$out"
           '';
+          neovim-ui2-confirm = pkgs.runCommand "neovim-ui2-confirm-check" { } ''
+            export HOME="$TMPDIR"
+            ${lib.getExe pkgs.neovim-unwrapped} --clean -i NONE -n \
+              -l ${./tests/neovim-ui2-confirm.lua} ${../nvim}
+            touch "$out"
+          '';
           neovim-rex-resume = pkgs.runCommand "neovim-rex-resume-check" { } ''
             export HOME="$TMPDIR"
             export XDG_STATE_HOME="$HOME/state"
