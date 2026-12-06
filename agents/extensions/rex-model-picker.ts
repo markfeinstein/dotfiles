@@ -43,8 +43,8 @@ interface ModelChoice {
 const MAX_VISIBLE_ITEMS = 12;
 const MAX_FILTER_LENGTH = 120;
 const MODEL_LIST_LAYOUT = {
-  minPrimaryColumnWidth: 22,
-  maxPrimaryColumnWidth: 22,
+  minPrimaryColumnWidth: 18,
+  maxPrimaryColumnWidth: 18,
 };
 const THINKING_ICON = "\u{f09d1}";
 const IMAGE_ICON = "\uf03e";
@@ -361,7 +361,7 @@ async function showModelPicker(pi: ExtensionAPI, ctx: ExtensionContext): Promise
       overlay: true,
       overlayOptions: {
         anchor: "center",
-        width: "80%",
+        width: 90,
         maxHeight: "80%",
         margin: 2,
       },
