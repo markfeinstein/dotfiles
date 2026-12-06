@@ -1,3 +1,6 @@
+-- Use Terraform rather than TinyFugue even before a new *.tf file has content.
+vim.g.filetype_tf = "terraform"
+
 vim.filetype.add({
 	extension = {
 		gotmpl = "gotmpl",
