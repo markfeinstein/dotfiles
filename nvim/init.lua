@@ -7,6 +7,8 @@ require("mark.profile")
 -- Enable byte-compilation cache for faster require() calls
 vim.loader.enable()
 
+require("mark.rex_resume").setup()
+
 -- Disable some built-in plugins; the Nix wrapper owns provider disables and
 -- Oil's setup (default_file_explorer) disables netrw. Keep the nvim.dir plugin:
 -- Oil renames directory buffers before it acts, and the zip browser uses its maps.

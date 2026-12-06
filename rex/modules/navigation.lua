@@ -114,6 +114,79 @@ local function forward_terminal_ctrl_key(key)
   return true
 end
 
+local function focus_from_pane(ctx, direction)
+  local session_id = ctx and ctx.session_id or nil
+  local before, view_err = rex.session.view{ session_id = session_id }
+  if before == nil then
+    rex.log("warn", "Ctrl navigation session query failed: " .. tostring(view_err))
+    return false
+  end
+
+  local before_block = active_block_id(before)
+  if before_block == nil or (ctx and ctx.block_id and ctx.block_id ~= before_block) then
+    -- A queued request from a pane that already lost focus must not move the
+    -- newly focused pane (for example after a repeated key or mouse click).
+    return false
+  end
+
+  local focused, focus_err = rex.session.focus_direction{
+    session_id = session_id,
+    direction = direction,
+    wrap = false,
+  }
+  if focused == nil then
+    rex.log("warn", "Rex pane navigation failed: " .. tostring(focus_err))
+  end
+
+  local after, after_err = rex.session.view{ session_id = session_id }
+  if after == nil then
+    -- The focus call may have succeeded. Don't move twice if we can't tell.
+    rex.log("warn", "Rex post-navigation query failed: " .. tostring(after_err))
+    return true
+  end
+  if active_block_id(after) ~= before_block then
+    return true
+  end
+
+  -- Native focus can leave an overlapping floating pane unvisited. Check the
+  -- latest layout before falling through to the native window manager.
+  local target_block = visible_block_in_direction(after, before_block, direction)
+  if target_block ~= nil then
+    local fallback, fallback_err = rex.session.focus_block{
+      session_id = session_id,
+      block_id = target_block,
+    }
+    if fallback == nil then
+      rex.log("warn", "Unable to focus the fallback Rex pane: " .. tostring(fallback_err))
+    end
+    return true
+  end
+
+  rex.exec({ yabai, "-m", "window", "--focus-robust", native_direction[direction] }, {
+    timeout = 2,
+    stdout = false,
+    stderr = false,
+  })
+  return true
+end
+
+-- Neovim has already handled editor splits when it calls this action. Don't
+-- pass the key back to the editor and re-enter its navigation mapping.
+rex.action{
+  name = "navigate_from_pane",
+  title = "Navigate from Terminal Pane",
+  description = "Move to a Rex pane or native window after the terminal handles internal navigation.",
+  category = "Pane",
+  args = { direction = "string" },
+  run = function(ctx, args)
+    local direction = args and args.direction
+    if native_direction[direction] == nil then
+      error("invalid navigation direction", 0)
+    end
+    return focus_from_pane(ctx, direction)
+  end,
+}
+
 local function navigate_rex_or_native(direction, key)
   return function(ctx)
     local terminal_owns_key, process_err = terminal_owns_navigation(ctx)
@@ -127,63 +200,7 @@ local function navigate_rex_or_native(direction, key)
       -- explicitly so Neovim and fzf receive their native mapping.
       return forward_terminal_ctrl_key(key)
     end
-
-    local session_id = ctx and ctx.session_id or nil
-    local before, view_err = rex.session.view{ session_id = session_id }
-    if before == nil then
-      rex.log("warn", "Ctrl navigation session query failed: " .. tostring(view_err))
-      return false
-    end
-
-    local before_block = active_block_id(before)
-    local focused, focus_err = rex.session.focus_direction{
-      session_id = session_id,
-      direction = direction,
-      wrap = false,
-    }
-    if focused == nil then
-      rex.log("warn", "Rex pane navigation failed: " .. tostring(focus_err))
-    end
-
-    local after, after_err = rex.session.view{ session_id = session_id }
-    if after == nil then
-      -- The focus call may already have moved to another Rex pane. Do not
-      -- guess and double-move into a native window when verification fails.
-      rex.log("warn", "Rex post-navigation query failed: " .. tostring(after_err))
-      return true
-    end
-
-    local after_block = active_block_id(after)
-    if before_block ~= nil and after_block ~= nil and after_block ~= before_block then
-      return true
-    end
-
-    -- Some current Rex builds still omit floating layers when resolving a
-    -- direction. Only after the native method leaves focus unchanged, locate
-    -- the nearest visible block geometrically across tiled and floating layers.
-    if before_block ~= nil then
-      local target_block = visible_block_in_direction(before, before_block, direction)
-      if target_block ~= nil then
-        local fallback, fallback_err = rex.session.focus_block{
-          session_id = session_id,
-          block_id = target_block,
-        }
-        if fallback == nil then
-          rex.log("warn", "Unable to focus the fallback Rex pane: " .. tostring(fallback_err))
-        end
-        return true
-      end
-
-      -- No Rex pane exists in this direction. Preserve the existing
-      -- outer-edge fallback to the native window manager.
-      rex.exec({ yabai, "-m", "window", "--focus-robust", native_direction[direction] }, {
-        timeout = 2,
-        stdout = false,
-        stderr = false,
-      })
-    end
-
-    return true
+    return focus_from_pane(ctx, direction)
   end
 end
 

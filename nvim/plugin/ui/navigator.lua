@@ -2,32 +2,12 @@
 --- Vim splits, one keybind (ctrl+h/j/k/l) moves between editor splits, terminal
 --- panes, and native windows.
 
-local is_rex = (vim.env.REX_BLOCK or "") ~= "" or (vim.env.REX_SESSION or "") ~= ""
+local rex_block = vim.env.REX_BLOCK or ""
+local rex_session = rex_block ~= "" and rex_block or (vim.env.REX_SESSION or "")
+local is_rex = rex_session ~= ""
 
 local direction_name = { h = "left", j = "down", k = "up", l = "right" }
 local wm_dir = { h = "west", j = "south", k = "north", l = "east" }
-
-local navigation_generation = 0
-
--- vim.system() throws when an executable cannot run; callers fall back instead.
-local function run(args, token, callback)
-	local function complete(result)
-		if not callback then
-			return
-		end
-
-		vim.schedule(function()
-			if token == navigation_generation then
-				callback(result)
-			end
-		end)
-	end
-
-	local ok = pcall(vim.system, args, { timeout = 1000 }, complete)
-	if not ok then
-		complete(nil)
-	end
-end
 
 local function vim_navigate(direction)
 	local ok, err = pcall(vim.cmd.wincmd, direction)
@@ -36,69 +16,37 @@ local function vim_navigate(direction)
 	end
 end
 
-local function focus_native_window(direction, token)
+local function focus_native_window(direction)
 	if vim.fn.executable("yabai") == 1 then
-		run({ "yabai", "-m", "window", "--focus-robust", wm_dir[direction] }, token)
+		local args = { "yabai", "-m", "window", "--focus-robust", wm_dir[direction] }
+		pcall(vim.system, args, { timeout = 1000 }, function() end)
 	end
 end
 
-local function rex_focused_block(result)
-	if not result or result.code ~= 0 then
-		return nil
+local function focus_from_rex_pane(direction)
+	local args = { "rex", "--autostart=false", "--timeout", "3s", "do", "-s", rex_session }
+	if rex_block ~= "" then
+		vim.list_extend(args, { "-b", rex_block })
 	end
+	vim.list_extend(args, { "navigate_from_pane", "direction=" .. direction_name[direction] })
 
-	local ok, decoded = pcall(vim.json.decode, result.stdout or "")
-	if not ok or type(decoded) ~= "table" or type(decoded.windows) ~= "table" then
-		return nil
-	end
-
-	for _, window in ipairs(decoded.windows) do
-		if window.window_id == decoded.active_window_id then
-			return window.focused_block_id
-		end
-	end
-
-	return nil
-end
-
-local function focus_rex_or_native(direction, token)
-	if vim.fn.executable("rex") ~= 1 then
-		focus_native_window(direction, token)
-		return
-	end
-
-	local inspect = { "rex", "session", "inspect", "--json" }
-	run(inspect, token, function(before_result)
-		local before = rex_focused_block(before_result)
-		if before == nil then
-			focus_native_window(direction, token)
-			return
-		end
-
-		run({ "rex", "focus", direction_name[direction] }, token, function(focus_result)
-			if not focus_result or focus_result.code ~= 0 then
-				focus_native_window(direction, token)
-				return
-			end
-
-			run(inspect, token, function(after_result)
-				local after = rex_focused_block(after_result)
-				if after == nil then
-					-- Focus may already have moved to another Rex pane. Avoid a
-					-- second, native-window move when verification is inconclusive.
-					return
-				end
-				if after == before then
-					focus_native_window(direction, token)
-				end
-			end)
+	local function warn(detail)
+		vim.schedule(function()
+			vim.notify_once("Rex pane navigation failed: " .. detail, vim.log.levels.WARN)
 		end)
+	end
+	local ok, err = pcall(vim.system, args, { text = true, timeout = 4000 }, function(result)
+		if result.code ~= 0 then
+			local detail = vim.trim(result.stderr or "")
+			warn(detail ~= "" and detail or ("rex exited with status " .. result.code))
+		end
 	end)
+	if not ok then
+		warn(tostring(err))
+	end
 end
 
 local function navigate(direction)
-	navigation_generation = navigation_generation + 1
-	local token = navigation_generation
 	local win_before = vim.api.nvim_get_current_win()
 	vim_navigate(direction)
 
@@ -106,10 +54,10 @@ local function navigate(direction)
 		return
 	end
 
-	if is_rex then
-		focus_rex_or_native(direction, token)
+	if is_rex and vim.fn.executable("rex") == 1 then
+		focus_from_rex_pane(direction)
 	else
-		focus_native_window(direction, token)
+		focus_native_window(direction)
 	end
 end
 
