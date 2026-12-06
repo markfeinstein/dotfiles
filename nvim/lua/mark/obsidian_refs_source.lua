@@ -230,7 +230,7 @@ local function lsp_links(vault, line)
 	end
 	vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, { line })
 	local params = {
-		textDocument = { uri = vim.uri_from_bufnr(bufnr) },
+		textDocument = { uri = vim.uri.from_buf(bufnr) },
 		position = { line = 0, character = #line },
 		context = { triggerKind = 1 },
 	}

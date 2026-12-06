@@ -80,6 +80,25 @@ local ok, err = pcall(function()
 		string.format("PASS: nightly loaded %d cached grammars and %d optional plugin packages", #grammars, #optional)
 	)
 
+	local recovery_dir = vim.fn.tempname()
+	vim.fn.mkdir(recovery_dir)
+	for _, name in ipairs({ "ordinary.txt", ".env", "new.key" }) do
+		local path = vim.fs.joinpath(recovery_dir, name)
+		if name ~= "new.key" then
+			vim.fn.writefile({ "original" }, path)
+		end
+		vim.cmd.edit(vim.fn.fnameescape(path))
+		vim.api.nvim_buf_set_lines(0, 0, -1, false, { "unsaved edit" })
+		if name == "ordinary.txt" then
+			vim.cmd.preserve()
+			assert(vim.fn.filereadable(vim.fn.swapname("%")) == 1, "missing recovery swap")
+		else
+			assert(not vim.bo.swapfile and not vim.bo.undofile and vim.fn.swapname("%") == "", name)
+		end
+		vim.cmd("bwipeout!")
+	end
+	print("PASS: ordinary edits have recovery swap; credential edits have no swap or persistent undo")
+
 	local yaml_dir = vim.fn.tempname()
 	vim.fn.mkdir(yaml_dir)
 	for name, filetype in pairs({ ["compose.yaml"] = "yaml.docker-compose", ["buf.yaml"] = "buf-config" }) do
