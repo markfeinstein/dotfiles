@@ -25,7 +25,7 @@ end
 
 local tooling = vim.g.dotfiles_neovim_tooling or {}
 local formatters_by_ft = {
-	["_"] = { lsp_format = "first" },
+	["_"] = { lsp_format = "fallback" },
 	["*"] = M.cleanup_formatters,
 	lua = { "stylua" },
 	nix = { "nixfmt" },
@@ -60,7 +60,7 @@ end
 
 M.opts = {
 	default_format_opts = { lsp_format = "fallback" },
-	format_on_save = function(bufnr)
+	format_after_save = function(bufnr)
 		if not vim.g.format_on_save or vim.b[bufnr].disable_autoformat then
 			return
 		end
