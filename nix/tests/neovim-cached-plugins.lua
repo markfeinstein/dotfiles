@@ -4,7 +4,7 @@ local function check_progress_exit()
 	local buf = api.nvim_create_buf(false, true)
 	local extra = api.nvim_create_buf(false, true)
 	local function start(name)
-		local id = assert(vim.lsp.start({ name = name, cmd = { "terraform-ls", "serve" } }, { bufnr = buf }))
+		local id = assert(vim.lsp.start({ name = name, cmd = { "tofu-ls", "serve" } }, { bufnr = buf }))
 		local client = assert(vim.lsp.get_client_by_id(id))
 		assert(vim.wait(5000, function() return client.initialized end), name .. " failed to initialize")
 		return client
@@ -155,43 +155,32 @@ local ok, err = pcall(function()
 	vim.cmd.edit(vim.fn.fnameescape(vim.fn.tempname() .. ".tf"))
 	assert(vim.bo.filetype == "terraform", "new *.tf detected as " .. vim.bo.filetype)
 	assert(vim.wait(2000, function()
-		return vim.lsp.is_enabled("terraformls")
-	end), "Terraform filetype did not enable terraformls")
-	print("PASS: new Terraform buffers enable terraformls")
+		return vim.lsp.is_enabled("tofu_ls")
+	end), "Terraform filetype did not enable tofu_ls")
+	print("PASS: new Terraform buffers enable tofu_ls")
 
-	local terraform_dir = vim.fn.tempname()
-	vim.fn.mkdir(terraform_dir)
-	local terraform_path = vim.fs.joinpath(terraform_dir, "main.tf")
-	vim.fn.writefile({ 'resource "example" "thing" {', 'name="value"', "}" }, terraform_path)
-	vim.cmd.edit(vim.fn.fnameescape(terraform_path))
+	local tofu_dir = vim.fn.tempname()
+	vim.fn.mkdir(vim.fs.joinpath(tofu_dir, ".terraform"), "p")
+	local tofu_path = vim.fs.joinpath(tofu_dir, "main.tf")
+	vim.fn.writefile({ 'resource "example" "thing" {', 'name="value"', "}" }, tofu_path)
+	vim.cmd.edit(vim.fn.fnameescape(tofu_path))
+	assert(vim.bo.filetype == "terraform", "unexpected OpenTofu filetype: " .. vim.bo.filetype)
+	assert(vim.wait(5000, function()
+		return #vim.lsp.get_clients({ bufnr = 0, name = "tofu_ls" }) > 0
+	end), "Terraform file did not start tofu_ls")
+	assert(not vim.lsp.is_enabled("terraformls"), "Terraform file enabled the retired terraformls")
 	vim.cmd.write()
 	assert(
 		vim.wait(2000, function()
-			return vim.deep_equal(vim.fn.readfile(terraform_path), {
+			return vim.deep_equal(vim.fn.readfile(tofu_path), {
 				'resource "example" "thing" {',
 				'  name = "value"',
 				"}",
 			})
 		end),
-		"Terraform did not format on save"
+		"OpenTofu did not format on save"
 	)
-	print("PASS: Terraform formats on save")
-
-	local tofu_dir = vim.fs.joinpath(vim.fn.tempname(), "tofu", "infra")
-	vim.fn.mkdir(vim.fs.joinpath(tofu_dir, ".terraform"), "p")
-	local tofu_path = vim.fs.joinpath(tofu_dir, "main.tf")
-	vim.fn.writefile({ "terraform {}" }, tofu_path)
-	vim.cmd.edit(vim.fn.fnameescape(tofu_path))
-	assert(vim.bo.filetype == "terraform", "unexpected OpenTofu filetype: " .. vim.bo.filetype)
-	assert(vim.wait(5000, function()
-		return #vim.lsp.get_clients({ bufnr = 0, name = "tofu_ls" }) > 0
-	end), "OpenTofu file did not start tofu_ls")
-	local tofu_clients = vim.lsp.get_clients({ bufnr = 0 })
-	assert(
-		#vim.tbl_filter(function(client) return client.name == "terraformls" end, tofu_clients) == 0,
-		"OpenTofu file started terraformls: " .. vim.inspect(vim.tbl_map(function(client) return client.name end, tofu_clients))
-	)
-	print("PASS: OpenTofu workspaces use tofu_ls instead of terraformls")
+	print("PASS: Terraform files use tofu_ls and tofu fmt")
 
 	local yaml_dir = vim.fn.tempname()
 	vim.fn.mkdir(yaml_dir)

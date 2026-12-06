@@ -31,8 +31,8 @@ local formatters_by_ft = {
 	nix = { "nixfmt" },
 	nu = { "nufmt" },
 	sh = { "shfmt" },
-	terraform = { "terraform_fmt" },
-	["terraform-vars"] = { "terraform_fmt" },
+	terraform = { "tofu_fmt" },
+	["terraform-vars"] = { "tofu_fmt" },
 }
 
 if tooling.go then
@@ -77,6 +77,10 @@ M.opts = {
 	end,
 	notify_no_formatters = false,
 	formatters = {
+		tofu_fmt = {
+			command = "tofu",
+			args = { "fmt", "-no-color", "-" },
+		},
 		gofumpt = {
 			env = { GOFUMPT_SPLIT_LONG_LINES = "on" },
 		},
