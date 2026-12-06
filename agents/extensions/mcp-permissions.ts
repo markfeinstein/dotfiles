@@ -1,11 +1,25 @@
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import type {
-  ExtensionAPI,
-  RegisteredMcpServer,
-  ToolAnnotations as PiToolAnnotations,
+import {
+  DynamicBorder,
+  getSelectListTheme,
+  type ExtensionAPI,
+  type ExtensionContext,
+  type RegisteredMcpServer,
+  type ToolAnnotations as PiToolAnnotations,
 } from "@earendil-works/pi-coding-agent";
+import {
+  Container,
+  ScrollView,
+  SelectList,
+  Spacer,
+  Text,
+  truncateToWidth,
+  type Component,
+  type KeybindingsManager,
+  type TUI,
+} from "@earendil-works/pi-tui";
 
 export type ToolAnnotations = PiToolAnnotations;
 
@@ -614,6 +628,104 @@ function textResult(text: string, isError = false) {
   };
 }
 
+class McpPermissionOverlay implements Component {
+  private readonly content: Container;
+  private readonly actions: SelectList;
+  private readonly summary: ScrollView;
+
+  constructor(
+    private readonly tui: TUI,
+    private readonly theme: import("@earendil-works/pi-coding-agent").Theme,
+    private readonly keybindings: KeybindingsManager,
+    title: string,
+    summary: string,
+    options: string[],
+    done: (value: string | undefined) => void,
+  ) {
+    this.summary = new ScrollView(
+      new Text(this.theme.fg("muted", summary), 1, 0),
+      { scrollbar: "auto" },
+    );
+    this.actions = new SelectList(
+      options.map((value) => ({ value, label: value })),
+      Math.min(options.length, 4),
+      {
+        ...getSelectListTheme(),
+        selectedText: (text) => this.theme.fg("accent", text),
+      },
+    );
+    this.actions.onSelect = (item) => done(item.value);
+    this.actions.onCancel = () => done(undefined);
+
+    this.content = new Container();
+    this.content.addChild(
+      new DynamicBorder((text) => this.theme.fg("accent", text)),
+    );
+    this.content.addChild(
+      new Text(this.theme.fg("accent", this.theme.bold(title)), 1, 0),
+    );
+    this.content.addChild(new Spacer(1));
+    this.content.addChild(this.summary);
+    this.content.addChild(new Spacer(1));
+    this.content.addChild(this.actions);
+    this.content.addChild(
+      new DynamicBorder((text) => this.theme.fg("accent", text)),
+    );
+  }
+
+  handleInput(data: string): void {
+    if (this.keybindings.matches(data, "tui.select.pageUp")) {
+      this.summary.scrollBy(-8);
+    } else if (this.keybindings.matches(data, "tui.select.pageDown")) {
+      this.summary.scrollBy(8);
+    } else {
+      this.actions.handleInput(data);
+    }
+    this.tui.requestRender();
+  }
+
+  render(width: number): string[] {
+    return this.content.render(width).map((line) =>
+      truncateToWidth(line, width, ""),
+    );
+  }
+
+  invalidate(): void {
+    this.content.invalidate();
+  }
+}
+
+async function showMcpApproval(
+  ctx: ExtensionContext,
+  title: string,
+  summary: string,
+  options: string[],
+): Promise<string | undefined> {
+  if (ctx.mode !== "tui") return ctx.ui.select(`${title}\n${summary}`, options);
+  return ctx.ui.custom<string | undefined>(
+    (tui, theme, keybindings, done) =>
+      new McpPermissionOverlay(
+        tui,
+        theme,
+        keybindings,
+        title,
+        summary,
+        options,
+        done,
+      ),
+    {
+      overlay: true,
+      overlayOptions: {
+        anchor: "center",
+        width: "80%",
+        maxHeight: "80%",
+        margin: 2,
+      },
+      blocked: { kind: "permission", message: title },
+    },
+  );
+}
+
 export function registerMcpPermissions(
   pi: ExtensionAPI,
   options: PermissionOptions = {},
@@ -711,8 +823,10 @@ export function registerMcpPermissions(
         const list = checked.calls
           .map((call, index) => `${index + 1}. ${call.label}: ${call.fields.join(", ")}`)
           .join("\n");
-        const selection = await ctx.ui.select(
-          `Approve ${checked.calls.length} MCP calls as one batch?\nPurpose: ${purpose}\n${list}\nEach listed call runs once without asking again until ${until}. Other argument values are hidden. Any other call still asks.`,
+        const selection = await showMcpApproval(
+          ctx,
+          `Approve ${checked.calls.length} MCP calls as one batch?`,
+          `Purpose: ${purpose}\n${list}\nEach listed call runs once without asking again until ${until}. Other argument values are hidden. Any other call still asks.`,
           [APPROVE_BATCH, "Deny"],
         );
         if (selection !== APPROVE_BATCH) {
@@ -776,8 +890,10 @@ export function registerMcpPermissions(
       `${call.serverName}/${call.originalToolName}`,
       event.input,
     );
-    const selection = await ctx.ui.select(
-      `MCP permission required: ${decision.reason}\n${summary}`,
+    const selection = await showMcpApproval(
+      ctx,
+      `MCP permission required: ${decision.reason}`,
+      summary,
       ["Allow once", "Deny", "Decline and stop"],
     );
     if (selection === "Allow once") return;
