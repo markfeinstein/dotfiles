@@ -167,7 +167,12 @@ local ok, err = pcall(function()
 		vim.cmd.edit(vim.fn.fnameescape(path))
 		assert(vim.bo.filetype == filetype, "unexpected filetype for " .. name .. ": " .. vim.bo.filetype)
 		vim.cmd.write()
-		assert(vim.deep_equal(vim.fn.readfile(path), { "items: [one, two]" }), name .. " did not format on save")
+		assert(
+			vim.wait(2000, function()
+				return vim.deep_equal(vim.fn.readfile(path), { "items: [one, two]" })
+			end),
+			name .. " did not format on save"
+		)
 	end
 	print("PASS: Compose and Buf YAML format on save")
 end)
