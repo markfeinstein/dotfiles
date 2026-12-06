@@ -159,6 +159,22 @@ local ok, err = pcall(function()
 	end), "Terraform filetype did not enable terraformls")
 	print("PASS: new Terraform buffers enable terraformls")
 
+	local tofu_dir = vim.fs.joinpath(vim.fn.tempname(), "tofu", "infra")
+	vim.fn.mkdir(vim.fs.joinpath(tofu_dir, ".terraform"), "p")
+	local tofu_path = vim.fs.joinpath(tofu_dir, "main.tf")
+	vim.fn.writefile({ "terraform {}" }, tofu_path)
+	vim.cmd.edit(vim.fn.fnameescape(tofu_path))
+	assert(vim.bo.filetype == "terraform", "unexpected OpenTofu filetype: " .. vim.bo.filetype)
+	assert(vim.wait(5000, function()
+		return #vim.lsp.get_clients({ bufnr = 0, name = "tofu_ls" }) > 0
+	end), "OpenTofu file did not start tofu_ls")
+	local tofu_clients = vim.lsp.get_clients({ bufnr = 0 })
+	assert(
+		#vim.tbl_filter(function(client) return client.name == "terraformls" end, tofu_clients) == 0,
+		"OpenTofu file started terraformls: " .. vim.inspect(vim.tbl_map(function(client) return client.name end, tofu_clients))
+	)
+	print("PASS: OpenTofu workspaces use tofu_ls instead of terraformls")
+
 	local yaml_dir = vim.fn.tempname()
 	vim.fn.mkdir(yaml_dir)
 	for name, filetype in pairs({ ["compose.yaml"] = "yaml.docker-compose", ["buf.yaml"] = "buf-config" }) do

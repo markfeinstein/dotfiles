@@ -1,6 +1,38 @@
 local M = {}
 
 local tooling = vim.g.dotfiles_neovim_tooling or {}
+
+local function is_opentofu_buffer(bufnr)
+	local path = vim.api.nvim_buf_get_name(bufnr)
+	return path ~= "" and path:find("/tofu/", 1, true) ~= nil
+end
+
+local function root_dir_for(bufnr, on_dir, opentofu)
+	if is_opentofu_buffer(bufnr) ~= opentofu then
+		return
+	end
+
+	local path = vim.api.nvim_buf_get_name(bufnr)
+	local root = vim.fs.root(path, { ".terraform", ".git" })
+	if root then
+		on_dir(root)
+	end
+end
+
+-- Both servers advertise the same Terraform filetypes. Restrict each one to
+-- its project kind before either config is enabled, so OpenTofu buffers do not
+-- start HashiCorp's server alongside tofu_ls.
+vim.lsp.config("terraformls", {
+	root_dir = function(bufnr, on_dir)
+		root_dir_for(bufnr, on_dir, false)
+	end,
+})
+vim.lsp.config("tofu_ls", {
+	root_dir = function(bufnr, on_dir)
+		root_dir_for(bufnr, on_dir, true)
+	end,
+})
+
 local all_specs = {
 	{ name = "bashls", filetypes = { "bash", "sh", "zsh" } },
 	{ name = "buf_ls", filetypes = { "proto", "buf-config" }, tooling = "infrastructure" },
@@ -62,6 +94,11 @@ local all_specs = {
 	{
 		name = "terraformls",
 		filetypes = { "hcl", "terraform", "terraform-vars" },
+		tooling = "infrastructure",
+	},
+	{
+		name = "tofu_ls",
+		filetypes = { "terraform", "terraform-vars" },
 		tooling = "infrastructure",
 	},
 	{

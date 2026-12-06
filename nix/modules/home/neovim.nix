@@ -133,6 +133,7 @@ let
     pkgs.buf
     pkgs.docker-language-server
     pkgs.terraform-ls
+    pkgs.tofu-ls
   ];
 
   sqlRuntimePackages = [
