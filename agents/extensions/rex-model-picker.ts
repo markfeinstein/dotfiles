@@ -125,16 +125,16 @@ function modelDescription(choice: ModelChoice): string {
   const abilities = [
     model.reasoning ? THINKING_ICON : " ",
     model.input.includes("image") ? IMAGE_ICON : " ",
-  ].join("");
+  ].join(" ");
   const context = `${formatTokens(model.contextWindow)} ctx`;
   const output = `${formatTokens(model.maxTokens)} out`;
   const price = `${formatPrice(model.cost.input)}/${formatPrice(model.cost.output)}`;
   return [
     `${providerIcon(model.provider)} ${fitMetadata(context, 9)}`,
     fitMetadata(output, 8),
-    fitMetadata(abilities, 3),
+    fitMetadata(abilities, 4),
     price,
-  ].join("  ");
+  ].join("   ");
 }
 
 async function modelChoices(
