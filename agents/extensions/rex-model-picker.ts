@@ -43,8 +43,8 @@ interface ModelChoice {
 const MAX_VISIBLE_ITEMS = 12;
 const MAX_FILTER_LENGTH = 120;
 const MODEL_LIST_LAYOUT = {
-  minPrimaryColumnWidth: 18,
-  maxPrimaryColumnWidth: 18,
+  minPrimaryColumnWidth: 24,
+  maxPrimaryColumnWidth: 24,
 };
 const THINKING_ICON = "\u{f09d1}";
 const IMAGE_ICON = "\uf03e";
@@ -115,20 +115,26 @@ function providerIcon(provider: string): string {
   return PROVIDER_ICONS[normalized] || GENERIC_PROVIDER_ICON;
 }
 
+function fitMetadata(value: string, width: number): string {
+  const text = truncateToWidth(value, width, "");
+  return text + " ".repeat(Math.max(0, width - visibleWidth(text)));
+}
+
 function modelDescription(choice: ModelChoice): string {
   const model = choice.model;
   const abilities = [
-    model.reasoning ? THINKING_ICON : undefined,
-    model.input.includes("image") ? IMAGE_ICON : undefined,
-  ].filter(Boolean);
+    model.reasoning ? THINKING_ICON : " ",
+    model.input.includes("image") ? IMAGE_ICON : " ",
+  ].join("");
+  const context = `${formatTokens(model.contextWindow)} ctx`;
+  const output = `${formatTokens(model.maxTokens)} out`;
+  const price = `${formatPrice(model.cost.input)}/${formatPrice(model.cost.output)}`;
   return [
-    `${providerIcon(model.provider)} ${formatTokens(model.contextWindow)} ctx`,
-    `${formatTokens(model.maxTokens)} out`,
-    abilities.length > 0 ? abilities.join(" ") : undefined,
-    `${formatPrice(model.cost.input)}/${formatPrice(model.cost.output)}`,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+    `${providerIcon(model.provider)} ${fitMetadata(context, 9)}`,
+    fitMetadata(output, 8),
+    fitMetadata(abilities, 3),
+    price,
+  ].join("  ");
 }
 
 async function modelChoices(
