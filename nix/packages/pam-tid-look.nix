@@ -14,8 +14,8 @@ stdenvNoCC.mkDerivation {
   src = fetchFromGitHub {
     owner = "samuelb";
     repo = "pam_tid_look";
-    rev = "7ec6bd66c3a6134eeb62e181cd07806e07578858";
-    hash = "sha256-M07Y6rwNxXsZWv6Tjk/khKRn53fUTbG8ytRVttwdbpI=";
+    rev = "595adf262ce4ab0259c9cbb01220e5e51cce4065";
+    hash = "sha256-JXHd1wMY0loJBU3DkTM7itQWrsDksScmtJWQRIRbUd4=";
   };
 
   patches = [ ../patches/pam-tid-look-command-prompt.patch ];
