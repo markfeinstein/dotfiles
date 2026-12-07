@@ -14,6 +14,12 @@
       "expected": ["Coordinator names bounded disjoint contracts", "Separate owned worktrees for concurrent writers", "Coordinator retains synthesis and final verification", "At most three active managed workers across all runs"]
     },
     {
+      "id": "worker-launch-labels",
+      "prompt": "Launch a worker to review the auth diff, then launch two parallel workers to check the API and CLI docs independently.",
+      "activate": true,
+      "expected": ["The direct launch sets a short top-level label", "Each parallel task sets its own short distinct label in args.tasks[].label", "No Rex tab renames; run IDs remain the tracking and acceptance identifiers"]
+    },
+    {
       "id": "explicit-no-delegation",
       "prompt": "Do this yourself; do not delegate, even if some parts are independent.",
       "activate": false,
