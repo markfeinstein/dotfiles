@@ -393,10 +393,11 @@ links in the middle, keeping the host and the end; opening or copying always use
 the full link, but typing filters only on the text shown. The list appears on
 every connected Rex app, so a token in a link reaches those devices too.
 
-<kbd>Cmd</kbd>+<kbd>M</kbd> in a Pi pane opens a native picker of every model
-with its provider, context and output sizes, abilities, and input/output
-prices. It lists Pi's `enabledModels` when the profile sets them, and every
-available model otherwise. It has no scope toggle or catalog refresh.
+<kbd>Cmd</kbd>+<kbd>M</kbd> in a Pi pane (or `/rex-model` in Pi) opens Pi's
+floating model picker. Wide panes show provider, context and output sizes,
+abilities, and input/output prices; narrower panes show fewer details. It lists
+Pi's `enabledModels` when the profile sets them, and every available model
+otherwise. It has no scope toggle or catalog refresh.
 
 The managed picker floats use the close watcher, not an exiting terminal
 process, to restore the originating pane. When the watcher is disabled or
