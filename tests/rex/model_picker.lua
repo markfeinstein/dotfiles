@@ -21,8 +21,9 @@ dofile("rex/modules/prompts.lua")({
 })
 local run = assert(actions.model_picker)
 
+-- Send only the picker shortcut, never text or Return to the draft editor.
 assert(run({ block_id = "block:abc" }) == true)
-assert(writes[1] == "/rex-model\r")
+assert(#writes == 1 and writes[1] == "\27[109;9u")
 
 -- Outside a Pi pane it does nothing.
 foreground = "nu"
@@ -33,7 +34,7 @@ assert(run({ block_id = "block:abc" }) == false and #writes == before)
 foreground = "pi"
 rex.block.call = function(_, method, args)
   if method == "process" then return { foreground = { name = "pi" } } end
-  assert(method == "write" and args.data == "/rex-model\r")
+  assert(method == "write" and args.data == "\27[109;9u")
   return nil, "terminal unavailable"
 end
 local ok, err = pcall(run, { block_id = "block:abc" })

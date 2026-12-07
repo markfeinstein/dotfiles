@@ -390,8 +390,22 @@ async function showModelPicker(pi: ExtensionAPI, ctx: ExtensionContext): Promise
 }
 
 export default function rexModelPicker(pi: ExtensionAPI): void {
+  const description = "Choose a model in a floating Pi picker";
+  let pickerActive = false;
+  const open = async (ctx: ExtensionContext): Promise<void> => {
+    if (pickerActive) return;
+    pickerActive = true;
+    try {
+      await showModelPicker(pi, ctx);
+    } finally {
+      pickerActive = false;
+    }
+  };
+
+  // Rex forwards cmd+m as this key instead of submitting a slash command.
+  pi.registerShortcut("super+m", { description, handler: open });
   pi.registerCommand("rex-model", {
-    description: "Choose a model in a floating Pi picker",
-    handler: async (_args, ctx) => showModelPicker(pi, ctx),
+    description,
+    handler: async (_args, ctx) => open(ctx),
   });
 }
