@@ -6,11 +6,8 @@ import {
   type Theme,
 } from "@earendil-works/pi-coding-agent";
 import {
-  Container,
   Input,
   SelectList,
-  Spacer,
-  Text,
   truncateToWidth,
   visibleWidth,
   type Component,
@@ -58,13 +55,6 @@ const PROVIDER_ICONS: Record<string, string> = {
   anthropic: "\uec82",
   "claude-code": "\uec82",
 };
-
-function getModelListTheme() {
-  return {
-    ...getSelectListTheme(),
-    scrollInfo: () => "",
-  };
-}
 
 function formatTokens(value: number): string {
   if (!Number.isFinite(value) || value < 0) return "—";
@@ -120,7 +110,7 @@ function fitMetadata(value: string, width: number): string {
   return text + " ".repeat(Math.max(0, width - visibleWidth(text)));
 }
 
-function modelDescription(choice: ModelChoice): string {
+function modelDescription(choice: ModelChoice, compact: boolean): string {
   const model = choice.model;
   const abilities = [
     model.reasoning ? THINKING_ICON : " ",
@@ -129,6 +119,7 @@ function modelDescription(choice: ModelChoice): string {
   const context = `${formatTokens(model.contextWindow)} ctx`;
   const output = `${formatTokens(model.maxTokens)} out`;
   const price = `${formatPrice(model.cost.input)}/${formatPrice(model.cost.output)}`;
+  if (compact) return `${providerIcon(model.provider)} ${formatTokens(model.contextWindow)}/${formatTokens(model.maxTokens)} ${abilities}`;
   return [
     `${providerIcon(model.provider)} ${fitMetadata(context, 9)}`,
     fitMetadata(output, 8),
@@ -183,31 +174,16 @@ async function modelChoices(
     );
 }
 
-class RoundedBorder implements Component {
-  constructor(
-    private readonly content: Component,
-    private readonly color: (text: string) => string,
-  ) {}
-
-  render(width: number): string[] {
-    const innerWidth = Math.max(1, width - 2);
-    const lines = this.content.render(innerWidth);
-    return [
-      this.color(`╭${"─".repeat(innerWidth)}╮`),
-      ...lines.map((line) => {
-        const rendered = truncateToWidth(line, innerWidth, "");
-        const padding = " ".repeat(
-          Math.max(0, innerWidth - visibleWidth(rendered)),
-        );
-        return `${this.color("│")}${rendered}${padding}${this.color("│")}`;
-      }),
-      this.color(`╰${"─".repeat(innerWidth)}╯`),
-    ];
-  }
-
-  invalidate(): void {
-    this.content.invalidate();
-  }
+function frame(lines: string[], innerWidth: number, color: (text: string) => string): string[] {
+  return [
+    color(`╭${"─".repeat(innerWidth)}╮`),
+    ...lines.map((line) => {
+      const rendered = truncateToWidth(line, innerWidth, "");
+      const padding = " ".repeat(Math.max(0, innerWidth - visibleWidth(rendered)));
+      return `${color("│")}${rendered}${padding}${color("│")}`;
+    }),
+    color(`╰${"─".repeat(innerWidth)}╯`),
+  ];
 }
 
 class RoundedInput implements Component {
@@ -245,11 +221,11 @@ class RoundedInput implements Component {
 }
 
 class ModelPickerView implements Component {
-  private content = new Container();
-  private panel: RoundedBorder;
   private list: SelectList;
   private readonly input: Input;
   private filter = "";
+  private matches: ModelChoice[] = [];
+  private layoutKey = "";
 
   constructor(
     private readonly tui: TUI,
@@ -260,47 +236,41 @@ class ModelPickerView implements Component {
   ) {
     this.input = new Input({ prompt: "Model: " });
     this.input.focused = true;
-    this.list = new SelectList([], 1, getModelListTheme());
-    this.panel = new RoundedBorder(this.content, (text) =>
-      this.theme.fg("border", text),
-    );
-    this.rebuild();
+    this.list = new SelectList([], 1, getSelectListTheme());
+    this.updateMatches();
   }
 
-  private rebuild(): void {
+  private updateMatches(): void {
     const query = this.filter.toLowerCase();
-    const matches = this.choices.filter((choice) =>
+    this.matches = this.choices.filter((choice) =>
       modelSearchText(choice).includes(query),
     );
-    const items: SelectItem[] = matches.map((choice) => ({
+    this.list.setSelectedIndex(0);
+    this.layoutKey = "";
+  }
+
+  private layout(listHeight: number, compact: boolean): void {
+    // SelectList emits a separate scroll indicator when not all items fit.
+    const showScrollInfo = this.matches.length > Math.min(MAX_VISIBLE_ITEMS, listHeight) && listHeight > 1;
+    const visible = Math.max(1, Math.min(MAX_VISIBLE_ITEMS, listHeight - Number(showScrollInfo)));
+    const key = `${listHeight}:${compact}`;
+    if (this.layoutKey === key) return;
+    const selected = this.layoutKey ? this.list.getSelectedItem()?.value : undefined;
+    this.layoutKey = key;
+    const items: SelectItem[] = this.matches.map((choice) => ({
       value: modelRef(choice),
       label: `${marker(choice)}${modelName(choice)}`,
-      description: modelDescription(choice),
+      description: modelDescription(choice, compact),
     }));
-
-    this.list = new SelectList(
-      items,
-      Math.min(MAX_VISIBLE_ITEMS, Math.max(items.length, 1)),
-      getModelListTheme(),
-      MODEL_LIST_LAYOUT,
-    );
+    const theme = getSelectListTheme();
+    this.list = new SelectList(items, visible, showScrollInfo ? theme : {
+      ...theme,
+      scrollInfo: () => "",
+    }, MODEL_LIST_LAYOUT);
+    if (selected) this.list.setSelectedIndex(items.findIndex((item) => item.value === selected));
     this.list.onSelect = (item) => this.done(item.value);
     this.list.onCancel = () => this.done(undefined);
 
-    this.content = new Container();
-    this.content.addChild(
-      new RoundedInput(
-        this.input,
-        (text) => this.theme.fg("border", text),
-        matches.length,
-      ),
-    );
-    this.content.addChild(new Spacer(1));
-    this.content.addChild(this.list);
-    this.content.addChild(new Spacer(1));
-    this.panel = new RoundedBorder(this.content, (text) =>
-      this.theme.fg("border", text),
-    );
   }
 
   handleInput(data: string): void {
@@ -330,17 +300,31 @@ class ModelPickerView implements Component {
     if (after !== this.input.getValue()) this.input.setValue(after);
     if (after !== before) {
       this.filter = after;
-      this.rebuild();
+      this.updateMatches();
     }
     this.tui.requestRender();
   }
 
   render(width: number): string[] {
-    return this.panel.render(width);
+    const rows = this.tui.terminal.rows;
+    const height = Math.min(rows, Math.max(7, Math.min(Math.floor(rows * 0.8), rows - 4)));
+    const framed = height >= 4 && width >= 3;
+    const innerWidth = framed ? width - 2 : width;
+    const color = (value: string) => this.theme.fg("border", value);
+    const search = height >= 11 && innerWidth >= 15
+      ? new RoundedInput(this.input, color, this.matches.length).render(innerWidth)
+      : this.input.render(innerWidth);
+    const gap = height >= 11 ? [""] : [];
+    const listHeight = height - (framed ? 2 : 0) - search.length - 2 * gap.length;
+    this.layout(listHeight, width < 72);
+    const list = this.list.render(innerWidth).slice(0, Math.max(0, listHeight));
+    const lines = [...search, ...gap, ...list, ...gap];
+    return framed ? frame(lines, innerWidth, color) : lines;
   }
 
   invalidate(): void {
-    this.panel.invalidate();
+    this.input.invalidate();
+    this.list.invalidate();
   }
 }
 
@@ -368,8 +352,7 @@ async function showModelPicker(pi: ExtensionAPI, ctx: ExtensionContext): Promise
       overlayOptions: {
         anchor: "center",
         width: 90,
-        maxHeight: "80%",
-        margin: 2,
+        margin: { left: 2, right: 2 },
       },
       blocked: { kind: "question", message: "Pick a Pi model" },
     },
