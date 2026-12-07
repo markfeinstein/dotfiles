@@ -98,7 +98,7 @@ $lines | str join '\n' | save -f $'($dir)/($scope)'" | str replace --all DIR $di
     chmod +x $"($dir)/cycle-scope.sh" $"($dir)/render-scope.nu"
 
     let bind = ("ctrl-r:transform(DIR/cycle-scope.sh),tab:accept,ctrl-o:accept,ctrl-y:accept,ctrl-d:half-page-down,ctrl-u:half-page-up,scroll-up:up,scroll-down:down" | str replace --all DIR $dir)
-    let hint = $"(ansi dark_gray)Ctrl-R switches scope · Tab inserts · Ctrl-O edits(ansi reset)"
+    let hint = $"(ansi dark_gray)Enter run · Tab/Ctrl-Y insert · Ctrl-O edit · Ctrl-R scope(ansi reset)"
     let raw = (
         ^cat $"($dir)/($initial)"
         | ^$env.FZF_BIN_PATH --ansi --bind $bind --expect "tab,ctrl-o,ctrl-y" --layout=reverse --no-sort --info=inline-right --color $"($env.DOTFILES_FZF_COLORS),info:8" --delimiter "\t" --with-nth "2.." --nth "2.." --prompt $"  ($initial) history ❯ " --footer $hint --query $initial_query

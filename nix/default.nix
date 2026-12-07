@@ -23,6 +23,7 @@ let
   packageOverlay = import ./overlays;
   rexPickerOverlay = final: _prev: {
     rex-picker = rex-picker.packages.${final.stdenv.hostPlatform.system}.default.overrideAttrs (old: {
+      patches = (old.patches or [ ]) ++ [ ./patches/rex-picker-history-run-hint.patch ];
       # Newer Cargo hooks disable bundled SQLite; the pinned flake omits these inputs.
       nativeBuildInputs = (old.nativeBuildInputs or [ ]) ++ [ final.pkg-config ];
       buildInputs = (old.buildInputs or [ ]) ++ [ final.sqlite ];
