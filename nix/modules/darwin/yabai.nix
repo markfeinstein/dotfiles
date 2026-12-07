@@ -390,7 +390,7 @@ let
     ]
     ++ applicationRules
     ++ lib.optionals config.dotfiles.yabai.fixedSpaceTargets [
-      (spaceRule "facetime" "FaceTime" 1)
+      (lib.recursiveUpdate (spaceRule "facetime" "FaceTime" 1) { effects.manage = false; })
       (spaceRule "teams" "Microsoft Teams" 1)
       (spaceRule "teams2" "Microsoft Teams.*" 1)
       (spaceRule "zoom" "zoom.us" 1)
