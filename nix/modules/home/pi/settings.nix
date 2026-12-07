@@ -19,8 +19,8 @@ let
   };
 in
 {
-  defaultProvider = "github-copilot";
-  # Neovim's CodeCompanion chat uses the same Copilot model
+  defaultProvider = "openai-codex";
+  # Neovim's CodeCompanion chat uses the same OpenAI model
   # (nvim/plugin/codecompanion.lua).
   defaultModel = "gpt-6.2-sol";
   defaultThinkingLevel = "high";
@@ -42,7 +42,7 @@ in
   # Luna for small repeatable tasks, GPT-6.1 Terra for charts and screenshots.
   # Each role keeps its provider and thinking level.
   subagents = {
-    defaultModel = "github-copilot/gpt-6.2-sol";
+    defaultModel = "openai-codex/gpt-6.2-sol";
     defaultThinking = "medium";
     projectRootResolution = "git-root";
     agentOverrides = {
@@ -69,7 +69,7 @@ in
       };
       worker = {
         machine = "local";
-        model = "github-copilot/gpt-6.2-sol";
+        model = "openai-codex/gpt-6.2-sol";
         thinking = "high";
         inheritGlobalContext = true;
         skills = [ "repository-workflow" ];
@@ -81,14 +81,14 @@ in
       };
       oracle = {
         machine = "local";
-        model = "github-copilot/gpt-6.2-sol";
+        model = "openai-codex/gpt-6.2-sol";
         thinking = "xhigh";
       };
     };
   };
 
   # Compact at 600K of the default model's 1.05M window.
-  compaction.modelOverrides."github-copilot/gpt-6.2-sol".reserveTokens = 450000;
+  compaction.modelOverrides."openai-codex/gpt-6.2-sol".reserveTokens = 450000;
 
   branchSummary.skipPrompt = true;
 
