@@ -2,20 +2,19 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import {
-  DynamicBorder,
   getSelectListTheme,
+  keyText,
   type ExtensionAPI,
   type ExtensionContext,
   type RegisteredMcpServer,
+  type Theme,
   type ToolAnnotations as PiToolAnnotations,
 } from "@earendil-works/pi-coding-agent";
 import {
-  Container,
-  ScrollView,
   SelectList,
-  Spacer,
   Text,
   truncateToWidth,
+  visibleWidth,
   type Component,
   type KeybindingsManager,
   type TUI,
@@ -629,55 +628,37 @@ function textResult(text: string, isError = false) {
 }
 
 class McpPermissionOverlay implements Component {
-  private readonly content: Container;
+  private readonly title: Text;
+  private readonly summary: Text;
   private readonly actions: SelectList;
-  private readonly summary: ScrollView;
+  private detailTop = 0;
+  private detailPageSize = 1;
 
   constructor(
     private readonly tui: TUI,
-    private readonly theme: import("@earendil-works/pi-coding-agent").Theme,
+    private readonly theme: Theme,
     private readonly keybindings: KeybindingsManager,
     title: string,
     summary: string,
     options: string[],
     done: (value: string | undefined) => void,
   ) {
-    this.summary = new ScrollView(
-      new Text(this.theme.fg("muted", summary), 1, 0),
-      { scrollbar: "auto" },
-    );
+    this.title = new Text(this.theme.bold(title), 2, 0);
+    this.summary = new Text(this.theme.fg("muted", summary), 2, 0);
     this.actions = new SelectList(
       options.map((value) => ({ value, label: value })),
-      Math.min(options.length, 4),
-      {
-        ...getSelectListTheme(),
-        selectedText: (text) => this.theme.fg("accent", text),
-      },
+      options.length,
+      getSelectListTheme(),
     );
     this.actions.onSelect = (item) => done(item.value);
     this.actions.onCancel = () => done(undefined);
-
-    this.content = new Container();
-    this.content.addChild(
-      new DynamicBorder((text) => this.theme.fg("accent", text)),
-    );
-    this.content.addChild(
-      new Text(this.theme.fg("accent", this.theme.bold(title)), 1, 0),
-    );
-    this.content.addChild(new Spacer(1));
-    this.content.addChild(this.summary);
-    this.content.addChild(new Spacer(1));
-    this.content.addChild(this.actions);
-    this.content.addChild(
-      new DynamicBorder((text) => this.theme.fg("accent", text)),
-    );
   }
 
   handleInput(data: string): void {
     if (this.keybindings.matches(data, "tui.select.pageUp")) {
-      this.summary.scrollBy(-8);
+      this.detailTop -= this.detailPageSize;
     } else if (this.keybindings.matches(data, "tui.select.pageDown")) {
-      this.summary.scrollBy(8);
+      this.detailTop += this.detailPageSize;
     } else {
       this.actions.handleInput(data);
     }
@@ -685,13 +666,48 @@ class McpPermissionOverlay implements Component {
   }
 
   render(width: number): string[] {
-    return this.content.render(width).map((line) =>
-      truncateToWidth(line, width, ""),
+    const innerWidth = Math.max(1, width - 2);
+    const actions = this.actions.render(innerWidth);
+    const rows = this.tui.terminal.rows;
+    // Keep the actions and frame outside the paged details, even for long batches.
+    const preferredHeight = Math.min(Math.floor(rows * 0.8), rows - 4);
+    const height = Math.min(rows, Math.max(actions.length + 3, preferredHeight));
+    const detailHeight = Math.max(1, height - actions.length - 2);
+    const title = this.title.render(innerWidth);
+    const summary = this.summary.render(innerWidth);
+    const gap = detailHeight >= title.length + 5 ? [""] : [];
+    const details = [...title, ...gap, ...summary];
+    const viewport = detailHeight - 2 * gap.length;
+    const showPageHint = details.length > viewport && viewport > 1;
+    this.detailPageSize = viewport - (showPageHint ? 1 : 0);
+    this.detailTop = Math.max(
+      0, Math.min(this.detailTop, details.length - this.detailPageSize),
     );
+    const end = this.detailTop + this.detailPageSize;
+    const visibleDetails = details.slice(this.detailTop, end);
+    if (showPageHint) {
+      const keys = [keyText("tui.select.pageUp"), keyText("tui.select.pageDown")]
+        .filter(Boolean).join("/");
+      const range = `${this.detailTop + 1}–${end}/${details.length}`;
+      visibleDetails.push(this.theme.fg("muted", `  ${range}${keys ? ` · ${keys}` : ""}`));
+    }
+
+    const border = (text: string) => this.theme.fg("border", text);
+    return [
+      border(`╭${"─".repeat(innerWidth)}╮`),
+      ...[...visibleDetails, ...gap, ...actions, ...gap].map((line) => {
+        const text = truncateToWidth(line, innerWidth, "");
+        const padding = " ".repeat(Math.max(0, innerWidth - visibleWidth(text)));
+        return `${border("│")}${text}${padding}${border("│")}`;
+      }),
+      border(`╰${"─".repeat(innerWidth)}╯`),
+    ];
   }
 
   invalidate(): void {
-    this.content.invalidate();
+    this.title.invalidate();
+    this.summary.invalidate();
+    this.actions.invalidate();
   }
 }
 
@@ -717,9 +733,8 @@ async function showMcpApproval(
       overlay: true,
       overlayOptions: {
         anchor: "center",
-        width: "80%",
-        maxHeight: "80%",
-        margin: 2,
+        width: 90,
+        margin: { left: 2, right: 2 },
       },
       blocked: { kind: "permission", message: title },
     },
