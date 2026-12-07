@@ -124,6 +124,9 @@ const MAX_BATCH_CALLS = 50;
 const MAX_BATCH_PURPOSE_LENGTH = 200;
 const BATCH_LIFETIME_MS = 30 * 60 * 1000;
 const APPROVE_BATCH = "Approve batch";
+const STOPPED = "Decline and stop";
+// askInTurn's answer for a prompt skipped because the user already stopped.
+const ALREADY_STOPPED = "\u0000already stopped";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -627,8 +630,73 @@ function textResult(text: string, isError = false) {
   };
 }
 
+// Approval prompts in one turn, shown one at a time and numbered "3/10".
+// The total counts prompts already shown, prompts waiting in the queue, and
+// later sibling calls in the same assistant message that will ask; calls a
+// tool such as codemode makes later in the turn can still raise it.
+type ApprovalTurn = {
+  shown: number;
+  waiting: number;
+  upcoming: number;
+  stopped: boolean;
+  queuedIds: Set<string>;
+  tail: Promise<void>;
+  refresh?: () => void;
+};
+
+function newApprovalTurn(): ApprovalTurn {
+  return {
+    shown: 0,
+    waiting: 0,
+    upcoming: 0,
+    stopped: false,
+    queuedIds: new Set(),
+    tail: Promise.resolve(),
+  };
+}
+
+export function approvalProgress(
+  turn: Pick<ApprovalTurn, "shown" | "waiting" | "upcoming">,
+): string {
+  return `${turn.shown}/${turn.shown + turn.waiting + turn.upcoming}`;
+}
+
+type ToolCallBlock = { id: string; name: string; arguments: unknown };
+
+function isToolCallBlock(value: unknown): value is ToolCallBlock {
+  return (
+    isRecord(value) &&
+    value.type === "toolCall" &&
+    typeof value.id === "string" &&
+    typeof value.name === "string"
+  );
+}
+
+// The tool calls after toolCallId in the latest assistant message, or none
+// when that message does not contain it.
+function laterSiblingCalls(
+  ctx: ExtensionContext,
+  toolCallId: string,
+): ToolCallBlock[] {
+  let branch: unknown[];
+  try {
+    branch = ctx.sessionManager?.getBranch?.() ?? [];
+  } catch {
+    return [];
+  }
+  for (let index = branch.length - 1; index >= 0; index--) {
+    const entry = branch[index];
+    const message = isRecord(entry) && entry.type === "message" ? entry.message : undefined;
+    if (!isRecord(message) || message.role !== "assistant") continue;
+    if (!Array.isArray(message.content)) return [];
+    const calls = message.content.filter(isToolCallBlock);
+    const position = calls.findIndex((call) => call.id === toolCallId);
+    return position < 0 ? [] : calls.slice(position + 1);
+  }
+  return [];
+}
+
 class McpPermissionOverlay implements Component {
-  private readonly title: Text;
   private readonly summary: Text;
   private readonly actions: SelectList;
   private detailTop = 0;
@@ -638,12 +706,12 @@ class McpPermissionOverlay implements Component {
     private readonly tui: TUI,
     private readonly theme: Theme,
     private readonly keybindings: KeybindingsManager,
-    title: string,
+    private readonly progress: () => string,
+    private readonly title: string,
     summary: string,
     options: string[],
     done: (value: string | undefined) => void,
   ) {
-    this.title = new Text(this.theme.bold(title), 2, 0);
     this.summary = new Text(this.theme.fg("muted", summary), 2, 0);
     this.actions = new SelectList(
       options.map((value) => ({ value, label: value })),
@@ -673,7 +741,12 @@ class McpPermissionOverlay implements Component {
     const preferredHeight = Math.min(Math.floor(rows * 0.8), rows - 4);
     const height = Math.min(rows, Math.max(actions.length + 3, preferredHeight));
     const detailHeight = Math.max(1, height - actions.length - 2);
-    const title = this.title.render(innerWidth);
+    // Rebuilt each render so the count follows prompts queued meanwhile.
+    const title = new Text(
+      this.theme.bold(`${this.progress()} · ${this.title}`),
+      2,
+      0,
+    ).render(innerWidth);
     const summary = this.summary.render(innerWidth);
     const gap = detailHeight >= title.length + 5 ? [""] : [];
     const details = [...title, ...gap, ...summary];
@@ -705,7 +778,6 @@ class McpPermissionOverlay implements Component {
   }
 
   invalidate(): void {
-    this.title.invalidate();
     this.summary.invalidate();
     this.actions.invalidate();
   }
@@ -713,22 +785,28 @@ class McpPermissionOverlay implements Component {
 
 async function showMcpApproval(
   ctx: ExtensionContext,
+  turn: ApprovalTurn,
   title: string,
   summary: string,
   options: string[],
 ): Promise<string | undefined> {
-  if (ctx.mode !== "tui") return ctx.ui.select(`${title}\n${summary}`, options);
+  const progress = () => approvalProgress(turn);
+  if (ctx.mode !== "tui")
+    return ctx.ui.select(`${progress()} · ${title}\n${summary}`, options);
   return ctx.ui.custom<string | undefined>(
-    (tui, theme, keybindings, done) =>
-      new McpPermissionOverlay(
+    (tui, theme, keybindings, done) => {
+      turn.refresh = () => tui.requestRender();
+      return new McpPermissionOverlay(
         tui,
         theme,
         keybindings,
+        progress,
         title,
         summary,
         options,
         done,
-      ),
+      );
+    },
     {
       overlay: true,
       overlayOptions: {
@@ -753,30 +831,105 @@ export function registerMcpPermissions(
   let trustedServers = new Map<string, TrustedServer>();
   let batchGrants: BatchGrant[] = [];
   let batchExpiresAt = 0;
+  let approvalTurn = newApprovalTurn();
 
-  // Use one listed, unexpired grant for this exact call, if there is one.
+  // Remove and report one listed, unexpired grant matching this exact call.
+  function takeGrant(
+    grants: BatchGrant[],
+    toolName: string,
+    originalToolName: string,
+    annotations: ToolAnnotations | undefined,
+    input: unknown,
+  ): boolean {
+    if (grants.length === 0 || now() > batchExpiresAt) return false;
+    if (batchIneligibility({ name: toolName, annotations }, originalToolName))
+      return false;
+    const fields = collectApprovalFields(input);
+    if (fields.length === 0) return false;
+    const signature = approvalSignature(fields);
+    const index = grants.findIndex(
+      (grant) => grant.toolName === toolName && grant.signature === signature,
+    );
+    if (index < 0) return false;
+    grants.splice(index, 1);
+    return true;
+  }
+
   function consumeBatchGrant(
     toolName: string,
     originalToolName: string,
     annotations: ToolAnnotations | undefined,
     input: unknown,
   ): boolean {
-    if (batchGrants.length === 0) return false;
-    if (now() > batchExpiresAt) {
-      batchGrants = [];
-      return false;
-    }
-    if (batchIneligibility({ name: toolName, annotations }, originalToolName))
-      return false;
-    const fields = collectApprovalFields(input);
-    if (fields.length === 0) return false;
-    const signature = approvalSignature(fields);
-    const index = batchGrants.findIndex(
-      (grant) => grant.toolName === toolName && grant.signature === signature,
+    if (now() > batchExpiresAt) batchGrants = [];
+    return takeGrant(batchGrants, toolName, originalToolName, annotations, input);
+  }
+
+  // Whether the gate will ask for this call. Grants are taken from the given
+  // copy so a look-ahead over several calls uses each grant once.
+  function willPrompt(
+    toolName: string,
+    input: unknown,
+    grants: BatchGrant[],
+  ): boolean {
+    const call = parseNativeMcpToolName(toolName);
+    if (!call) return false;
+    const annotations = pi
+      .getAllTools()
+      .find((tool) => tool.name === toolName)?.annotations;
+    const trust = trustedServers.get(call.serverName);
+    const decision = evaluateMcpPermission(
+      toolName,
+      annotations,
+      trust !== undefined,
+      trust?.allowAll,
+      trust?.readOnlyTools,
     );
-    if (index < 0) return false;
-    batchGrants.splice(index, 1);
-    return true;
+    if (decision.kind === "allow") return false;
+    return !(
+      trust !== undefined &&
+      takeGrant(grants, toolName, call.originalToolName, annotations, input)
+    );
+  }
+
+  // Show approval prompts one at a time, numbered within the turn. Returns
+  // ALREADY_STOPPED without asking once the user chose to stop this turn.
+  async function askInTurn(
+    ctx: ExtensionContext,
+    title: string,
+    summary: string,
+    options: string[],
+    toolCallId?: string,
+  ): Promise<string | undefined> {
+    const turn = approvalTurn;
+    if (toolCallId) turn.queuedIds.add(toolCallId);
+    turn.waiting++;
+    turn.refresh?.();
+    const previous = turn.tail;
+    let release = () => {};
+    turn.tail = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await previous;
+    turn.waiting--;
+    try {
+      if (turn.stopped) return ALREADY_STOPPED;
+      turn.shown++;
+      const grants = now() > batchExpiresAt ? [] : [...batchGrants];
+      turn.upcoming = toolCallId
+        ? laterSiblingCalls(ctx, toolCallId).filter(
+            (call) =>
+              !turn.queuedIds.has(call.id) &&
+              willPrompt(call.name, call.arguments, grants),
+          ).length
+        : 0;
+      const selection = await showMcpApproval(ctx, turn, title, summary, options);
+      if (selection === STOPPED) turn.stopped = true;
+      return selection;
+    } finally {
+      turn.refresh = undefined;
+      release();
+    }
   }
 
   // Real Pi always provides registerTool; test doubles in other repositories
@@ -838,7 +991,7 @@ export function registerMcpPermissions(
         const list = checked.calls
           .map((call, index) => `${index + 1}. ${call.label}: ${call.fields.join(", ")}`)
           .join("\n");
-        const selection = await showMcpApproval(
+        const selection = await askInTurn(
           ctx,
           `Approve ${checked.calls.length} MCP calls as one batch?`,
           `Purpose: ${purpose}\n${list}\nEach listed call runs once without asking again until ${until}. Other argument values are hidden. Any other call still asks.`,
@@ -860,8 +1013,13 @@ export function registerMcpPermissions(
     });
   }
 
+  pi.on("turn_start", () => {
+    approvalTurn = newApprovalTurn();
+  });
+
   pi.on("session_start", (_event, ctx) => {
     batchGrants = [];
+    approvalTurn = newApprovalTurn();
     trustedServers = new Map(
       options.resolveTrustedServers?.(ctx.cwd, ctx.isProjectTrusted()) ??
         resolveTrustedServers(
@@ -905,15 +1063,16 @@ export function registerMcpPermissions(
       `${call.serverName}/${call.originalToolName}`,
       event.input,
     );
-    const selection = await showMcpApproval(
+    const selection = await askInTurn(
       ctx,
       `MCP permission required: ${decision.reason}`,
       summary,
-      ["Allow once", "Deny", "Decline and stop"],
+      ["Allow once", "Deny", STOPPED],
+      event.parentToolCallId ? undefined : event.toolCallId,
     );
     if (selection === "Allow once") return;
-    if (selection === "Decline and stop") {
-      ctx.abort();
+    if (selection === STOPPED || selection === ALREADY_STOPPED) {
+      if (selection === STOPPED) ctx.abort();
       return { block: true, reason: "User declined and stopped MCP call" };
     }
     return { block: true, reason: "User denied MCP call" };
