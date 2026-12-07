@@ -21,8 +21,8 @@ rex.bind("cmd+o", "file_picker")
 rex.bind("cmd+[Minus]", "pane.split", { direction = "down" })
 rex.bind("cmd+shift+[Backslash]", "pane.split", { direction = "right" })
 
+-- Use the Mac client defaults for Cmd+1–9 so holding Cmd still shows tab hints.
 for index = 1, 9 do
-  rex.bind("cmd+[Digit" .. index .. "]", "client.tab.goto", { index = index })
   prefix("[Digit" .. index .. "]", "client.tab.goto", { index = index })
 end
 
