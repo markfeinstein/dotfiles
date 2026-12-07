@@ -324,6 +324,7 @@ in
       mutableSettings = false;
       settings = piSettings;
       keybindings = {
+        "app.interrupt" = [ "alt+x" ];
         "app.thinking.cycle" = [ "ctrl+t" ];
         "app.thinking.toggle" = [ "shift+tab" ];
         "tui.editor.historyPrevious" = [ "alt+p" ];
