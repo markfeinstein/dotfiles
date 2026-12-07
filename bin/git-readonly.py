@@ -352,6 +352,12 @@ def validate_subcommand(command: str, args: list[str]) -> None:
         if len(values) == 1 and not values[0].startswith("-"):
             return
         fail("symbolic-ref is limited to reading one ref")
+    if command == "archive":
+        fail(
+            "subcommand is not in the read-only contract: archive. "
+            "List files with `git-readonly ls-tree -r --name-only REV`, "
+            "or read one with `git-readonly show REV:PATH`."
+        )
     fail(f"subcommand is not in the read-only contract: {command}")
 
 
