@@ -22,7 +22,7 @@ let
       };
     }
   ];
-  explicitScope = extend [ { dotfiles.pi.settings.enabledModels = [ "github-copilot/*" ]; } ];
+  explicitScope = extend [ { dotfiles.pi.settings.enabledModels = [ "openai-codex/*" ]; } ];
 
   bridge = settings (extend [ { dotfiles.pi.claudeBridge.enable = true; } ]);
   bridgeOverride = settings (extend [
@@ -79,9 +79,9 @@ assert lib.hasPrefix builtins.storeDir (builtins.head usageSpecs);
 assert (settings base).enabledModels == [ "*/${supersededIds}" ];
 assert (settings hiddenProvider).enabledModels == [ "@(!(claude-code))/${supersededIds}" ];
 assert !((settings allModels) ? enabledModels);
-assert (settings explicitScope).enabledModels == [ "github-copilot/*" ];
+assert (settings explicitScope).enabledModels == [ "openai-codex/*" ];
 assert !(builtins.elem "npm:pi-claude-bridge@0.13.0" (settings base).packages);
-assert (settings base).defaultProvider == "github-copilot";
+assert (settings base).defaultProvider == "openai-codex";
 assert lib.count (lib.hasPrefix "npm:pi-claude-bridge") bridge.packages == 1;
 assert builtins.elem "npm:pi-claude-bridge@0.13.0" bridge.packages;
 assert builtins.elem "git:github.com/earendil-works/pi-claude-code" bridge.packages;

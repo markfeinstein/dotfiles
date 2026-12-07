@@ -24,9 +24,9 @@ let
     scout = "openai-codex/gpt-6-luna";
     researcher = "openai-codex/gpt-6.2-sol";
     evidence-auditor = "openai-codex/gpt-6.2-sol";
-    worker = "github-copilot/gpt-6.2-sol";
+    worker = "openai-codex/gpt-6.2-sol";
     reviewer = "openai-codex/gpt-6.2-sol";
-    oracle = "github-copilot/gpt-6.2-sol";
+    oracle = "openai-codex/gpt-6.2-sol";
   };
   roleChecks = lib.all (
     name:

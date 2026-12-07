@@ -372,9 +372,9 @@ local function ensure_codecompanion(trigger)
 	local opts = {
 		interactions = {
 			chat = {
-				-- Pi's Copilot default model (nix/modules/home/pi/settings.nix).
+				-- Pi's OpenAI default model (nix/modules/home/pi/settings.nix).
 				adapter = {
-					name = "copilot",
+					name = "openai",
 					model = "gpt-6.2-sol",
 				},
 				keymaps = {
