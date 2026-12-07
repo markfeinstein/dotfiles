@@ -742,8 +742,13 @@ class McpPermissionOverlay implements Component {
     const height = Math.min(rows, Math.max(actions.length + 3, preferredHeight));
     const detailHeight = Math.max(1, height - actions.length - 2);
     // Rebuilt each render so the count follows prompts queued meanwhile.
+    // The badge and frame use the warning color so the float stands apart
+    // from the chat behind it.
+    const badge = this.theme.inverse(
+      this.theme.bold(this.theme.fg("warning", ` MCP APPROVAL ${this.progress()} `)),
+    );
     const title = new Text(
-      this.theme.bold(`${this.progress()} · ${this.title}`),
+      `${badge} ${this.theme.bold(this.title)}`,
       2,
       0,
     ).render(innerWidth);
@@ -765,15 +770,15 @@ class McpPermissionOverlay implements Component {
       visibleDetails.push(this.theme.fg("muted", `  ${range}${keys ? ` · ${keys}` : ""}`));
     }
 
-    const border = (text: string) => this.theme.fg("border", text);
+    const border = (text: string) => this.theme.fg("warning", text);
     return [
-      border(`╭${"─".repeat(innerWidth)}╮`),
+      border(`┏${"━".repeat(innerWidth)}┓`),
       ...[...visibleDetails, ...gap, ...actions, ...gap].map((line) => {
         const text = truncateToWidth(line, innerWidth, "");
         const padding = " ".repeat(Math.max(0, innerWidth - visibleWidth(text)));
-        return `${border("│")}${text}${padding}${border("│")}`;
+        return `${border("┃")}${text}${padding}${border("┃")}`;
       }),
-      border(`╰${"─".repeat(innerWidth)}╯`),
+      border(`┗${"━".repeat(innerWidth)}┛`),
     ];
   }
 
