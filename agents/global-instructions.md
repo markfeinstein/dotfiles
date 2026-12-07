@@ -86,8 +86,9 @@
   Prefer configured host aliases, on-disk identity files, and existing local
   credential mechanisms.
 - Before long or unattended work that needs cloud or GitHub access, run `creds`
-  if it is installed, and ask the user to fix everything it reports in one
-  message.
+  if it is installed. Ask the user in one message to fix only failures for
+  logins the task needs. Mention unrelated failures once and keep going (for
+  example, GitHub SSH when no Git remote operation is planned).
 - Where `pass` is installed, use existing `pass` entries before `op`. Do not
   infer local lookup order from a repository's runtime secret source. Use
   1Password only when the local entry is absent, unusable, stale, or the task
