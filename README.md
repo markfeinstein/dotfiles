@@ -360,9 +360,10 @@ terminal over other apps, record a global Quick Terminal shortcut in Settings
 
 Press <kbd>Ctrl</kbd>+<kbd>Space</kbd> then <kbd>?</kbd> (or run
 `rex do rex_docs_picker`) for a native picker of three public reference pages.
-The browser opens on the server Mac. Starting **Open Rex Documentation…** from
-the command palette doesn't show the picker, because the closing palette
-appears to cancel the prompt.
+From the command palette, choose **Rex Docs: Custom UI**, **Rex Docs: Server
+API**, or **Rex Docs: CLI Reference** to open the page directly. Use these
+rather than **Open Rex Documentation…** in the palette: closing the palette
+can cancel the nested prompt.
 Native prompts appear on every eligible connected Rex app; keep passwords and
 history in their existing terminal pickers.
 

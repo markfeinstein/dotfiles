@@ -124,8 +124,30 @@ if password_picker_enabled then
   }
 end
 
--- Native prompts fan out to all eligible clients. This opt-in pilot only
--- offers fixed public docs; never pass raw scrollback or other user data here.
+local docs_pages = {
+  { id = "customize/custom-ui", title = "Custom UI", icon = "document", action = "rex_docs_custom_ui" },
+  { id = "reference/api", title = "Server API", icon = "server", action = "rex_docs_server_api" },
+  { id = "reference/cli", title = "CLI Reference", icon = "terminal", action = "rex_docs_cli" },
+}
+
+local function open_docs_page(id)
+  rex.client.queue("client.url.open", { url = "https://www.superlogical.com/rex/docs/" .. id })
+  return true
+end
+
+-- Direct actions work from the command palette without starting another prompt.
+for _, page in ipairs(docs_pages) do
+  local id = page.id
+  rex.action{
+    name = page.action,
+    title = "Rex Docs: " .. page.title,
+    category = "Help",
+    keywords = "rex documentation reference help",
+    run = function() return open_docs_page(id) end,
+  }
+end
+
+-- Native prompts fan out to all eligible clients; offer only public docs here.
 rex.action{
   name = "rex_docs_picker",
   title = "Open Rex Documentation…",
@@ -134,23 +156,17 @@ rex.action{
     if not rex.ui or not rex.ui.pick then
       error("This action requires a Rex server and app with native prompt support", 0)
     end
-    local items = {
-      { id = "customize/custom-ui", title = "Custom UI", icon = "document" },
-      { id = "reference/api", title = "Server API", icon = "server" },
-      { id = "reference/cli", title = "CLI Reference", icon = "terminal" },
-    }
+    local items = {}
+    for _, page in ipairs(docs_pages) do
+      items[#items + 1] = { id = page.id, title = page.title, icon = page.icon }
+    end
     local id, why = rex.ui.pick{ title = "Rex documentation", placeholder = "Filter pages", items = items }
     if not id then
       if why == "cancelled" then return false end
       error("Unable to show documentation picker: " .. tostring(why), 0)
     end
     for _, page in ipairs(items) do
-      if id == page.id then
-        rex.client.queue("client.url.open", {
-          url = "https://www.superlogical.com/rex/docs/" .. page.id,
-        })
-        return true
-      end
+      if id == page.id then return open_docs_page(id) end
     end
     error("Unknown documentation page", 0)
   end,
