@@ -60,6 +60,9 @@ pi-subagents status, placement journal, writer lease, current Rex block and
 process, and transcript modification time. A private acceptance receipt beside
 the worker transcript is written before issuing one block close. A sibling pane
 survives. The command does not delete the transcript, lease, or worktree.
+For an ungated run (`not-required`, level `none`), the coordinator's explicit
+`--evidence` is sufficient acceptance. Writer runs with a review gate need a
+recorded independent review before retirement can close their tab.
 A missing or ambiguous record, changed transcript, focused worker, failed or
 pending review, or an existing receipt stops retirement. Keep human-taken-over
 workers; this is an explicit coordinator decision, not an inactivity sweep.
