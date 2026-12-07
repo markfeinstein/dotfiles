@@ -1,0 +1,17 @@
+--- a/src/adapters/history.rs
++++ b/src/adapters/history.rs
+@@ -254,9 +254,11 @@
+                 title: Some("Nushell History".to_owned()),
+                 prompt: format!("{} history › ", self.scope.name()),
+                 placeholder: "Filter commands".to_owned(),
+-                header: items
+-                    .is_empty()
+-                    .then(|| "No history entries in this scope".to_owned()),
++                header: Some(if items.is_empty() {
++                    "No history entries in this scope".to_owned()
++                } else {
++                    "Enter runs the selected command".to_owned()
++                }),
+                 footer: Some(format!(
+                     "database {}",
+                     self.database
