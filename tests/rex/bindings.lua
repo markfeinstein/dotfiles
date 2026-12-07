@@ -16,8 +16,12 @@ dofile("rex/modules/bindings.lua")({
 })
 
 assert(bindings["cmd+`"].action == "toggle_scratch_terminal")
-assert(bindings["cmd+[Digit1]"].action == "client.tab.goto")
-assert(bindings["ctrl+space>[Digit1]"].action == "client.tab.goto")
+for index = 1, 9 do
+  local digit = "[Digit" .. index .. "]"
+  assert(bindings["cmd+" .. digit] == nil, "Leave Cmd+" .. digit .. " to Rex for tab hints")
+  local binding = bindings["ctrl+space>" .. digit]
+  assert(binding.action == "client.tab.goto" and binding.args.index == index)
+end
 assert(bindings["ctrl+space>n"].action == "client.tab.next")
 assert(bindings["ctrl+space>p"].action == "client.tab.previous")
 assert(bindings["ctrl+space>`"] == nil)
