@@ -17,17 +17,17 @@ let
     match.app.pattern = pattern;
     effects.manage = false;
   };
-  # Native target resolution is intentionally strict: every referenced Space
-  # index must exist during startup and reload, or yabai rejects the generation.
-  # Follow the assigned Space when opening an application from another Space.
-  spaceRule = label: pattern: index: {
+  # Index rules bind at config load; the last slot follows display changes.
+  lastDesktop.slot = "last";
+  targetRule = label: pattern: space: {
     inherit label;
     match.app.pattern = pattern;
     effects = {
-      space.index = index;
+      inherit space;
       follow = true;
     };
   };
+  spaceRule = label: pattern: index: targetRule label pattern { inherit index; };
   applicationRules = lib.mapAttrsToList (
     label: rule: { inherit label; } // rule
   ) config.dotfiles.yabai.applicationRules;
@@ -357,7 +357,7 @@ let
         ];
       }
       {
-        match.index = 9;
+        match = lastDesktop;
         settings = {
           layout = "accordion_horizontal";
           accordion_padding = 40;
@@ -403,7 +403,7 @@ let
       (spaceRule "wezterm" "WezTerm" 3)
       (spaceRule "safari" "Safari" 4)
       (spaceRule "bambu-studio-space" "Bambu Studio" 5)
-      (spaceRule "obsidian" "Obsidian" 9)
+      (targetRule "obsidian" "Obsidian" lastDesktop)
       (spaceRule "reminders" "Reminders" 9)
       (spaceRule "things" "Things" 9)
     ];
