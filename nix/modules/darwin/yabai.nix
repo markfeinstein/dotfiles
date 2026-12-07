@@ -27,7 +27,9 @@ let
       follow = true;
     };
   };
-  spaceRule = label: pattern: index: targetRule label pattern { inherit index; };
+  spaceRule =
+    label: pattern: index:
+    targetRule label pattern { inherit index; };
   applicationRules = lib.mapAttrsToList (
     label: rule: { inherit label; } // rule
   ) config.dotfiles.yabai.applicationRules;
@@ -390,7 +392,7 @@ let
     ]
     ++ applicationRules
     ++ lib.optionals config.dotfiles.yabai.fixedSpaceTargets [
-      (spaceRule "facetime" "FaceTime" 1)
+      (lib.recursiveUpdate (spaceRule "facetime" "FaceTime" 1) { effects.manage = false; })
       (spaceRule "teams" "Microsoft Teams" 1)
       (spaceRule "teams2" "Microsoft Teams.*" 1)
       (spaceRule "zoom" "zoom.us" 1)
