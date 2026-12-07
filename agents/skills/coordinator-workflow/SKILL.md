@@ -32,6 +32,10 @@ justifies the startup, supervision, and review cost.
    its tab and does not call `contact_supervisor`.
    Follow `repository-workflow` before writes. One writer per checkout; never
    share a writable checkout with the coordinator or another worker.
+   Give each launch a distinct 2–4-word label (e.g. `Review auth diff`):
+   set top-level `label` for a direct run or `args.tasks[].label` for the
+   `parallel` workflow.
+   Keep run IDs for tracking and acceptance; do not rename Rex tabs.
 4. Load `pi-subagents` and preflight the actual worker environment: local Rex
    identity, source/package compatibility, exact model registry ID, project
    trust, required tools/skills, and worker-side permission/guardrail behavior.
