@@ -260,10 +260,25 @@ with tempfile.TemporaryDirectory() as tmp:
         expect(f"rejected {argv} reports the rejection", "git-readonly:" in result.stderr, result.stderr.strip())
         expect(f"rejected {argv} leaves repo unchanged", snapshot(repo, env) == before)
 
+    archive = run(["-C", str(repo), "archive", "HEAD"], env)
+    expect("archive is refused", archive.returncode == REJECTED and not archive.stdout)
+    for phrase in (
+        "subcommand is not in the read-only contract: archive",
+        "git-readonly ls-tree -r --name-only REV",
+        "git-readonly show REV:PATH",
+    ):
+        expect(f"archive refusal includes {phrase}", phrase in archive.stderr, archive.stderr.strip())
+    expect("refused archive leaves repo unchanged", snapshot(repo, env) == before)
+
     # Observable results, not only exit codes.
     def output(argv: list[str]) -> str:
         return run(["-C", str(repo), *argv], env).stdout
 
+    expect(
+        "ls-tree -r --name-only lists committed paths",
+        output(["ls-tree", "-r", "--name-only", "HEAD"]) == "tracked.txt\n",
+    )
+    expect("show REV:PATH prints the blob", output(["show", "HEAD:tracked.txt"]) == "alpha\nbeta\n")
     expect("config --get returns the local value", output(["config", "--get", "test.key"]) == "value\n")
     expect(
         "config reports the real core.hooksPath, not a safety override",

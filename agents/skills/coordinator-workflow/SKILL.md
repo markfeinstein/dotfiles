@@ -68,9 +68,11 @@ justifies the startup, supervision, and review cost.
   not acceptance. Record evidence and gaps before scheduling dependent work.
 - For an accepted local Rex worker, run `rex-accept-worker RUN_UUID --evidence
   "what I verified"` from the owning coordinator. It records acceptance and
-  closes only the original block. Skip it for kept, failed, pending, or
-  human-taken-over work. On refusal or uncertain outcome, leave it alone;
-  never substitute a tab close, match by label, or retry a timed-out close.
+  closes only the original block. Writer runs with a review gate need a
+  recorded independent review before the command can close their tab.
+  Skip it for kept, failed, pending, or human-taken-over work. On refusal or
+  uncertain outcome, leave it alone; never substitute a tab close, match by
+  label, or retry a timed-out close.
 - For outside systems (CI, Atlantis, review bots), use a bounded watcher such
   as `gh pr checks --watch --fail-fast` or one timed check, not repeated
   `sleep` loops.

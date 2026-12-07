@@ -52,7 +52,11 @@ Keep every fact and number. Cut formality, not information.
 
 ## Process
 
-- Show the user only the draft and "Post it?". Do not explain stylistic
-  choices.
+- Before drafting a question for someone else, look for the answer in sources
+  you can read (repo docs, Jira, Confluence, code, the bucket inventory). Ask
+  only what is still open.
+- Show the user only the draft and "Post it?". If the draft asks a question,
+  put one `Checked:` line before the draft naming what you checked. Do not
+  explain stylistic choices.
 - When the user edits a draft, reuse those edits as the style for later drafts.
 - A PR template keeps its section headings. Apply the voice inside each section.
