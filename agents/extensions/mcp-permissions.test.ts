@@ -3,10 +3,12 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import type {
-  ExtensionAPI,
-  RegisteredMcpServer,
+import {
+  initTheme,
+  type ExtensionAPI,
+  type RegisteredMcpServer,
 } from "@earendil-works/pi-coding-agent";
+import { visibleWidth } from "@earendil-works/pi-tui";
 import {
   evaluateMcpPermission,
   formatMcpApprovalSummary,
@@ -704,6 +706,46 @@ test("declining and stopping skips the prompts still waiting", async () => {
     assert.equal(screen.shown.length, 1);
     assert.equal(aborts, 1);
     assert.ok(outcomes.every((result) => (result as { block?: boolean }).block === true));
+  } finally {
+    gate.cleanup();
+  }
+});
+
+test("the TUI approval float has a warning-colored heavy frame and a header badge", async () => {
+  initTheme("dark");
+  const gate = await batchHarness([{ name: EDIT }]);
+  try {
+    const WARN = "\u001b[33m";
+    const theme = {
+      fg: (color: string, text: string) => (color === "warning" ? `${WARN}${text}\u001b[39m` : text),
+      bold: (text: string) => text,
+      inverse: (text: string) => `\u001b[7m${text}\u001b[27m`,
+    };
+    let lines: string[] = [];
+    let options: any;
+    const ui = {
+      custom(factory: any, opts: unknown) {
+        options = opts;
+        return new Promise((done) => {
+          const tui = { terminal: { rows: 40 }, requestRender() {} };
+          const keybindings = { matches: () => false };
+          const overlay = factory(tui, theme, keybindings, done);
+          lines = overlay.render(80);
+          done("Allow once");
+        });
+      },
+    };
+    const ctx = { hasUI: true, mode: "tui", ui, abort() {} };
+    await gate.handler("tool_call")({ toolName: EDIT, toolCallId: "solo", input: editOf("SWE-1") }, ctx);
+    assert.equal(options.overlay, true);
+    const plain = lines.map((line) => line.replace(/\u001b\[[0-9;]*m/g, ""));
+    assert.ok(plain.every((line) => visibleWidth(line) === 80), "every row fills the width");
+    assert.match(plain[0], /^┏━+┓$/);
+    assert.match(plain.at(-1)!, /^┗━+┛$/);
+    assert.ok(plain.slice(1, -1).every((line) => line.startsWith("┃") && line.endsWith("┃")));
+    assert.ok(lines[0].startsWith(`${WARN}┏`), "frame uses the warning color");
+    assert.match(plain[1], /^┃   MCP APPROVAL 1\/1  MCP permission required/);
+    assert.match(lines[1], /\u001b\[7m.*MCP APPROVAL 1\/1 .*\u001b\[27m/, "badge is inverse");
   } finally {
     gate.cleanup();
   }
