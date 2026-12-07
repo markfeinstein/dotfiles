@@ -27,7 +27,9 @@ let
       follow = true;
     };
   };
-  spaceRule = label: pattern: index: targetRule label pattern { inherit index; };
+  spaceRule =
+    label: pattern: index:
+    targetRule label pattern { inherit index; };
   applicationRules = lib.mapAttrsToList (
     label: rule: { inherit label; } // rule
   ) config.dotfiles.yabai.applicationRules;
