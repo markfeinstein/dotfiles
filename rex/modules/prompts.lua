@@ -125,9 +125,11 @@ return function(context)
       if process == nil or normalized_process_name(process.foreground) ~= "pi" then
         return false
       end
+      -- Kitty CSI-u for super+m, handled by rex-model-picker.ts without
+      -- typing into the Pi editor or sending Enter.
       local written, err = rex.block.call(terminal_creator, "write", {
         block_id = ctx.block_id,
-        data = "/rex-model\r",
+        data = "\27[109;9u",
       })
       if written == nil then error("Unable to open Pi's model picker: " .. tostring(err), 0) end
       return true
