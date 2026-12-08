@@ -71,7 +71,7 @@ let
   rexPicker = pkgs.rex-picker;
   rexGhDash = pkgs.runCommand "rex-gh-dash" { meta.mainProgram = "rex-gh-dash"; } ''
     mkdir -p "$out/bin"
-    ln -s ${lib.getExe pkgs.gh-dash} "$out/bin/rex-gh-dash"
+    ln -s ${lib.getExe config.programs.gh-dash.package} "$out/bin/rex-gh-dash"
   '';
   rexBundledCli = cfg.bundledCliPath;
   rexConfigSource =
