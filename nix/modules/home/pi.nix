@@ -103,20 +103,29 @@ let
 
   # One blocklist written as an enabledModels allowlist glob, so newly released
   # models appear without an edit. Pi matches it with minimatch against
-  # provider/id (and the bare id, which a two-part pattern never matches). A
-  # leading "!" would negate the whole pattern, so the provider part uses
-  # @(!(...)) rather than !(...).
-  hiddenModelsPattern =
+  # provider/id as well as bare ids. A leading "!" would negate the whole
+  # pattern, so wrap the provider exclusion in a second extglob.
+  modelScopeSettings =
     let
-      inherit (cfg.hiddenModels) providers ids;
+      inherit (cfg.hiddenModels) providers ids idsByProvider;
+      scopedIds = lib.filterAttrs (
+        provider: excluded: excluded != [ ] && !(builtins.elem provider (map lib.toLower providers))
+      ) idsByProvider;
+      blocked = providers ++ builtins.attrNames scopedIds;
       alternatives = patterns: "(" + lib.concatStringsSep "|" patterns + ")";
-      provider = if providers == [ ] then "*" else "@(!${alternatives providers})";
-      id = if ids == [ ] then "*" else "!${alternatives ids}";
+      idPattern = excluded: if excluded == [ ] then "*" else "!${alternatives excluded}";
+      # With provider-specific rules, "?" also tells Pi this is a glob even if
+      # every excluded id is literal. Provider names are never empty.
+      wrapper = if scopedIds == { } then "@" else "?";
+      providerPattern = if blocked == [ ] then "*" else "${wrapper}(!${alternatives blocked})";
+      fallback = "${providerPattern}/${idPattern ids}";
+      rules = lib.mapAttrsToList (
+        provider: excluded: "${provider}/${idPattern (ids ++ excluded)}"
+      ) scopedIds;
+      # One brace glob keeps model order and avoids warnings for unavailable providers.
+      scope = if rules == [ ] then fallback else "{${lib.concatStringsSep "," ([ fallback ] ++ rules)}}";
     in
-    "${provider}/${id}";
-  modelScopeSettings = lib.optionalAttrs (
-    cfg.hiddenModels.providers != [ ] || cfg.hiddenModels.ids != [ ]
-  ) { enabledModels = [ hiddenModelsPattern ]; };
+    lib.optionalAttrs (blocked != [ ] || ids != [ ]) { enabledModels = [ scope ]; };
 
   # Bridge model defaults for fresh sessions and native subagent roles. Only
   # models change; inherited role tools, skills, placement and limits remain.
@@ -246,10 +255,19 @@ in
         ];
         description = ''
           Minimatch globs for superseded model ids hidden from Pi model selection
-          and cycling. Rendered with `providers` into one `enabledModels`
-          pattern; an explicit `settings.enabledModels` replaces it. Set both
-          lists to `[ ]` to show every available model.
+          and cycling. Rendered with the other exclusions into one
+          `enabledModels` pattern; an explicit `settings.enabledModels` replaces it.
         '';
+      };
+
+      idsByProvider = lib.mkOption {
+        type =
+          lib.types.addCheck (lib.types.attrsOf (lib.types.listOf (lib.types.strMatching "[A-Za-z0-9._-]+")))
+            (
+              rules: lib.all (provider: builtins.match "[a-z0-9._-]+" provider != null) (builtins.attrNames rules)
+            );
+        default = { };
+        description = "Additional exact model IDs hidden from Pi model selection and cycling, keyed by lowercase provider name";
       };
     };
 

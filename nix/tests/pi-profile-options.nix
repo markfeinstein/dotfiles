@@ -16,15 +16,27 @@ let
   superseded = "claude-*-4|claude-*-4-*|gpt-4*|o[0-9]*|gpt-5|gpt-5-*|gpt-5.[0-4]*";
   supersededIds = "!(${superseded})";
   hiddenProvider = extend [ { dotfiles.pi.hiddenModels.providers = [ "claude-code" ]; } ];
+  hiddenIdsOnHiddenProvider = extend [
+    {
+      dotfiles.pi.hiddenModels = {
+        providers = [ "claude-code" ];
+        idsByProvider.claude-code = [ "default" ];
+      };
+    }
+  ];
   allModels = extend [
     {
       dotfiles.pi.hiddenModels = {
         providers = [ ];
         ids = [ ];
+        idsByProvider = { };
       };
     }
   ];
-  explicitScope = extend [ { dotfiles.pi.settings.enabledModels = [ "openai-codex/*" ]; } ];
+  personalScopeOverride =
+    (personal.extendModules {
+      modules = [ { dotfiles.pi.settings.enabledModels = [ "openai-codex/*" ]; } ];
+    }).config;
 
   bridge = settings (extend [ { dotfiles.pi.claudeBridge.enable = true; } ]);
   bridgeOverride = settings (extend [
@@ -81,13 +93,15 @@ assert lib.hasPrefix builtins.storeDir (builtins.head usageSpecs);
 assert (settings base).enabledModels == [ "*/${supersededIds}" ];
 assert
   (settings personal.config).enabledModels == [
-    "@(!(anthropic|claude-bridge|claude-code))/!(${superseded}|*claude-*)"
+    "{?(!(anthropic|claude-bridge|claude-code|openai-codex))/!(${superseded}|*claude-*),openai-codex/!(${superseded}|*claude-*|gpt-5.6-sol|gpt-5.6-terra)}"
   ];
 assert (settings personal.config).defaultProvider == "openai-codex";
 assert (settings personal.config).defaultModel == "gpt-6.2-sol";
 assert (settings hiddenProvider).enabledModels == [ "@(!(claude-code))/${supersededIds}" ];
+assert
+  (settings hiddenIdsOnHiddenProvider).enabledModels == (settings hiddenProvider).enabledModels;
 assert !((settings allModels) ? enabledModels);
-assert (settings explicitScope).enabledModels == [ "openai-codex/*" ];
+assert (settings personalScopeOverride).enabledModels == [ "openai-codex/*" ];
 assert !(builtins.elem "npm:pi-claude-bridge@0.13.0" (settings base).packages);
 assert (settings base).defaultProvider == "openai-codex";
 assert lib.count (lib.hasPrefix "npm:pi-claude-bridge") bridge.packages == 1;
