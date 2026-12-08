@@ -1,5 +1,6 @@
 {
   home,
+  personal,
   lib,
   pkgs,
 }:
@@ -12,7 +13,8 @@ let
   isUsage = lib.hasInfix "pi-usage-extension";
   usageSpecs = lib.filter isUsage (settings usage).packages;
 
-  supersededIds = "!(claude-*-4|claude-*-4-*|gpt-4*|o[0-9]*|gpt-5|gpt-5-*|gpt-5.[0-4]*)";
+  superseded = "claude-*-4|claude-*-4-*|gpt-4*|o[0-9]*|gpt-5|gpt-5-*|gpt-5.[0-4]*";
+  supersededIds = "!(${superseded})";
   hiddenProvider = extend [ { dotfiles.pi.hiddenModels.providers = [ "claude-code" ]; } ];
   allModels = extend [
     {
@@ -77,6 +79,12 @@ assert !(lib.any isUsage (settings base).packages);
 assert builtins.length usageSpecs == 1;
 assert lib.hasPrefix builtins.storeDir (builtins.head usageSpecs);
 assert (settings base).enabledModels == [ "*/${supersededIds}" ];
+assert
+  (settings personal.config).enabledModels == [
+    "@(!(anthropic|claude-bridge|claude-code))/!(${superseded}|*claude-*)"
+  ];
+assert (settings personal.config).defaultProvider == "openai-codex";
+assert (settings personal.config).defaultModel == "gpt-6.2-sol";
 assert (settings hiddenProvider).enabledModels == [ "@(!(claude-code))/${supersededIds}" ];
 assert !((settings allModels) ? enabledModels);
 assert (settings explicitScope).enabledModels == [ "openai-codex/*" ];

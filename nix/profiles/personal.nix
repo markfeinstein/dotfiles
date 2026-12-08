@@ -32,6 +32,16 @@
     pi = {
       solidcraft.enable = pkgs.stdenv.hostPlatform.isDarwin;
 
+      hiddenModels = {
+        providers = [
+          "anthropic"
+          "claude-bridge"
+          "claude-code"
+        ];
+        # Extend the shared default with Claude IDs from other providers (e.g. Copilot).
+        ids = lib.mkOptionDefault [ "*claude-*" ];
+      };
+
       skills = lib.mkAfter [
         "agent-memory"
         "obsidian"
