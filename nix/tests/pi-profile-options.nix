@@ -39,6 +39,18 @@ let
     }).config;
 
   bridge = settings (extend [ { dotfiles.pi.claudeBridge.enable = true; } ]);
+  bridgeSpec = "npm:pi-claude-bridge";
+  powerlineSpec = "git:github.com/markfeinstein/pi-powerline-footer";
+  updateScript = config: config.home.activation.updatePiPackages.data;
+  updatesOne = spec: script: lib.hasInfix "update ${lib.escapeShellArg spec}" script;
+  onlineUpdate = updateScript base;
+  offlineUpdate = updateScript (extend [ { dotfiles.pi.packageUpdates = "offline"; } ]);
+  offlineBridgeUpdate = updateScript (extend [
+    {
+      dotfiles.pi.packageUpdates = "offline";
+      dotfiles.pi.claudeBridge.enable = true;
+    }
+  ]);
   bridgeOverride = settings (extend [
     {
       dotfiles.pi.claudeBridge.enable = true;
@@ -102,10 +114,19 @@ assert
   (settings hiddenIdsOnHiddenProvider).enabledModels == (settings hiddenProvider).enabledModels;
 assert !((settings allModels) ? enabledModels);
 assert (settings personalScopeOverride).enabledModels == [ "openai-codex/*" ];
-assert !(builtins.elem "npm:pi-claude-bridge@0.13.0" (settings base).packages);
+assert !(lib.any (lib.hasPrefix bridgeSpec) (settings base).packages);
+assert builtins.elem powerlineSpec (settings base).packages;
+assert !(lib.any (lib.hasPrefix "${powerlineSpec}@") (settings base).packages);
+# Offline activation still moves the floating packages; online needs no extra step.
+assert !(updatesOne powerlineSpec onlineUpdate);
+assert updatesOne powerlineSpec offlineUpdate;
+assert !(updatesOne bridgeSpec offlineUpdate);
+assert updatesOne powerlineSpec offlineBridgeUpdate;
+assert updatesOne bridgeSpec offlineBridgeUpdate;
+assert lib.hasInfix "PI_OFFLINE=1 " offlineBridgeUpdate;
 assert (settings base).defaultProvider == "openai-codex";
 assert lib.count (lib.hasPrefix "npm:pi-claude-bridge") bridge.packages == 1;
-assert builtins.elem "npm:pi-claude-bridge@0.13.0" bridge.packages;
+assert builtins.elem bridgeSpec bridge.packages;
 assert builtins.elem "git:github.com/earendil-works/pi-claude-code" bridge.packages;
 assert bridge.enabledModels == [ "@(!(claude-code))/${supersededIds}" ];
 assert bridge.defaultProvider == "claude-bridge";
