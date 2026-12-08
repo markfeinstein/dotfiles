@@ -67,10 +67,31 @@ let
     cfg.subagentPackageSpec
     "npm:pi-web-access"
   ];
+  # Shared grounded-compaction settings. Profiles supply the model presets.
+  groundedCompactionConfig = lib.recursiveUpdate {
+    includeFilesTouched = {
+      inCompactionSummary = "writer";
+      inBranchSummary = "writer";
+    };
+    enforceCompactionMandatoryReading = false;
+    enforceBranchMandatoryReading = false;
+    # Pi's own per-result cap, so summary requests stay the size they are today.
+    toolResultChars = 2000;
+    # Keep earlier user messages word for word beside the summary, as Codex does.
+    verbatimUserMessageTokens = 20000;
+    verbatimUserMessageFlagChars = 8000;
+  } cfg.groundedCompaction.config;
   optionalPackageSpecs =
     lib.optional cfg.claudeBridge.enable cfg.claudeBridge.packageSpec
     ++ lib.optional cfg.usageDashboard.enable (
       toString (pkgs.callPackage ../../packages/pi-usage-extension.nix { })
+    )
+    ++ lib.optional cfg.groundedCompaction.enable (
+      toString (
+        pkgs.callPackage ../../packages/pi-grounded-compaction.nix {
+          config = groundedCompactionConfig;
+        }
+      )
     );
   packageSpecs = lib.unique (commonPackageSpecs ++ optionalPackageSpecs ++ cfg.packageSpecs);
   commonExtraPackages = [
@@ -286,6 +307,26 @@ in
     };
 
     usageDashboard.enable = lib.mkEnableOption "the pinned @mturley/pi-usage-extension provider usage dashboard";
+
+    groundedCompaction = {
+      enable = lib.mkEnableOption ''
+        the pinned pi-grounded-compaction package, which writes compaction
+        summaries with the configured model presets and keeps earlier user
+        messages and a files-touched list. It replaces Pi's summarizer, so no
+        other extension may return a compaction result
+      '';
+
+      config = lib.mkOption {
+        inherit (jsonFormat) type;
+        default = { };
+        description = ''
+          Settings merged over the shared defaults and written as the
+          extension's config.json, typically `defaultPreset`,
+          `largeContextPreset` and `presets`. A preset model that cannot be
+          resolved or authenticated falls back to the session's model
+        '';
+      };
+    };
 
     guardrails.gateInfraChanges = lib.mkEnableOption ''
       guardrails confirmation for live infrastructure changes: kubectl, Terraform

@@ -320,8 +320,8 @@ Profiles with a Claude Code subscription can make `pi-claude-bridge` the default
 provider for fresh sessions and subagent roles with
 `dotfiles.pi.claudeBridge.enable = true`. See
 [Claude Bridge preset](docs/pi-claude-bridge.md).
-The work profile can use [Haiku for Sol compaction](docs/pi-work-compaction.md)
-when given an approved endpoint and a dedicated work API key.
+Both profiles compact with [pi-grounded-compaction](docs/pi-compaction.md):
+OpenAI models on the personal profile, Claude or Gemini on the work profile.
 
 ## Install
 
