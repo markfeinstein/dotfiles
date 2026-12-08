@@ -47,6 +47,8 @@ jobs:
         run: nix flake check --all-systems --no-build --show-trace
       - name: Run Rex Lua tests
         run: nix build --no-link .#checks.x86_64-linux.rex-lua
+      - name: Test the Linux Marksman binary
+        run: nix build --no-link .#checks.x86_64-linux.marksman-binary
       - name: Run Neovim nightly regression checks
         run: >-
           nix build --no-link

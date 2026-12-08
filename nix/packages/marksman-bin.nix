@@ -52,6 +52,8 @@ stdenvNoCC.mkDerivation {
   dontUnpack = true;
   # Preserve the upstream universal Mach-O binary and its signature.
   dontFixup = stdenvNoCC.hostPlatform.isDarwin;
+  # GNU strip discards the .NET bundle appended to the Linux ELF.
+  dontStrip = true;
   nativeBuildInputs = lib.optionals stdenvNoCC.hostPlatform.isLinux [
     autoPatchelfHook
     makeWrapper
@@ -60,13 +62,16 @@ stdenvNoCC.mkDerivation {
 
   installPhase = ''
     runHook preInstall
-    install -Dm755 "$src" "$out/bin/marksman"
+    install -Dm755 "$src" "$out/${
+      if stdenvNoCC.hostPlatform.isLinux then "libexec" else "bin"
+    }/marksman"
     runHook postInstall
   '';
 
-  # The self-contained release can also dlopen libraries not listed in ELF NEEDED.
+  # Keep the executable basename: System.CommandLine rejects the empty name
+  # it derives from a dot-prefixed executable. The bundle also dlopens libraries.
   postFixup = lib.optionalString stdenvNoCC.hostPlatform.isLinux ''
-    wrapProgram "$out/bin/marksman" \
+    makeWrapper "$out/libexec/marksman" "$out/bin/marksman" \
       --prefix LD_LIBRARY_PATH : ${lib.makeLibraryPath runtimeLibraries}
   '';
 
