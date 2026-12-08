@@ -316,22 +316,28 @@ let
               '';
           pi-compaction =
             let
-              lunaExtension = ".pi/agent/extensions/personal-luna-compaction.ts";
+              lunaExtension = ".pi/agent/extensions/personal-luna-compaction";
+              haikuExtension = ".pi/agent/extensions/work-haiku-compaction";
               personalFiles = homeConfigurations."${system}-personal".config.home.file;
               workFiles = homeConfigurations."${system}-work".config.home.file;
             in
             assert !(builtins.hasAttr lunaExtension workFiles);
+            assert !(builtins.hasAttr haikuExtension personalFiles);
             pkgs.runCommand "pi-compaction-check"
               {
                 nativeBuildInputs = [ pkgs.nodejs ];
                 PI_MODULE_ROOT = "${pkgs.pi-coding-agent}/lib/node_modules/pi-monorepo";
-                PI_LUNA_EXTENSION = personalFiles.${lunaExtension}.source;
+                PI_LUNA_EXTENSION = "${personalFiles.${lunaExtension}.source}/index.ts";
+                PI_HAIKU_EXTENSION = "${workFiles.${haikuExtension}.source}/index.ts";
                 PI_COMPACTION_SETTINGS = pkgs.writeText "pi-compaction-settings.json" (
                   builtins.toJSON (import ./modules/home/pi/settings.nix { inherit lib pkgs; }).compaction
                 );
               }
               ''
-                node --test ${./tests/pi-compaction.test.mjs} ${./tests/pi-personal-luna-compaction.test.mjs}
+                node --test \
+                  ${./tests/pi-compaction.test.mjs} \
+                  ${./tests/pi-personal-luna-compaction.test.mjs} \
+                  ${./tests/pi-work-haiku-compaction.test.mjs}
                 touch "$out"
               '';
           pi-coordinator = import ./tests/pi-coordinator.nix {
