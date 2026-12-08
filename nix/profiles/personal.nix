@@ -40,6 +40,11 @@
         ];
         # Extend the shared default with Claude IDs from other providers (e.g. Copilot).
         ids = lib.mkOptionDefault [ "*claude-*" ];
+        # Removed from the upstream Codex picker for most users.
+        idsByProvider.openai-codex = [
+          "gpt-5.6-sol"
+          "gpt-5.6-terra"
+        ];
       };
 
       skills = lib.mkAfter [
