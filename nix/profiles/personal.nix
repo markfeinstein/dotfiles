@@ -6,8 +6,11 @@
 }:
 {
   # Only the personal profile may send Sol compaction requests to Luna.
-  home.file.".pi/agent/extensions/personal-luna-compaction.ts" = lib.mkIf config.dotfiles.pi.enable {
-    source = ../../agents/extensions/personal-luna-compaction.ts;
+  home.file.".pi/agent/extensions/personal-luna-compaction" = lib.mkIf config.dotfiles.pi.enable {
+    source = import ../modules/home/pi/sol-compaction.nix {
+      inherit pkgs;
+      profile = "personal";
+    };
   };
 
   profile = {

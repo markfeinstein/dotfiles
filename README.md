@@ -317,6 +317,8 @@ Profiles with a Claude Code subscription can make `pi-claude-bridge` the default
 provider for fresh sessions and subagent roles with
 `dotfiles.pi.claudeBridge.enable = true`. See
 [Claude Bridge preset](docs/pi-claude-bridge.md).
+The work profile can use [Haiku for Sol compaction](docs/pi-work-compaction.md)
+when given an approved endpoint and a dedicated work API key.
 
 ## Install
 

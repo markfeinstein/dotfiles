@@ -1,4 +1,17 @@
-{ lib, ... }: {
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
+{
+  home.file.".pi/agent/extensions/work-haiku-compaction" = lib.mkIf config.dotfiles.pi.enable {
+    source = import ../modules/home/pi/sol-compaction.nix {
+      inherit pkgs;
+      profile = "work";
+    };
+  };
+
   profile = {
     name = "work";
     obsidian.vaults = lib.mkDefault [
