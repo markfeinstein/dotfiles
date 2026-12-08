@@ -387,7 +387,8 @@ let
               touch "$out"
             '';
           pi-profile-options = import ./tests/pi-profile-options.nix {
-            home = homeConfigurations."${system}-personal";
+            home = homeConfigurations."${system}-work";
+            personal = homeConfigurations."${system}-personal";
             inherit lib pkgs;
           };
           marksman-binary = pkgs.runCommand "marksman-binary-check" { } ''
