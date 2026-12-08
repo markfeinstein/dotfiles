@@ -1,4 +1,15 @@
-{ lib, pkgs, ... }: {
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
+{
+  # Only the personal profile may send Sol compaction requests to Luna.
+  home.file.".pi/agent/extensions/personal-luna-compaction.ts" = lib.mkIf config.dotfiles.pi.enable {
+    source = ../../agents/extensions/personal-luna-compaction.ts;
+  };
+
   profile = {
     name = "personal";
     obsidian.vaults = lib.mkDefault [
