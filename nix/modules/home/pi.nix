@@ -55,7 +55,8 @@ let
 
   instructionsFile = agentsRoot + "/global-instructions.md";
 
-  powerlinePackageSource = "git:github.com/markfeinstein/pi-powerline-footer@54aed05107c85cf9421628a981da07ac858a0195";
+  # Tracks the fork's default branch; see latestPackageSpecs.
+  powerlinePackageSource = "git:github.com/markfeinstein/pi-powerline-footer";
   commonPackageSpecs = [
     powerlinePackageSource
     "npm:@aliou/pi-guardrails"
@@ -94,6 +95,12 @@ let
       )
     );
   packageSpecs = lib.unique (commonPackageSpecs ++ optionalPackageSpecs ++ cfg.packageSpecs);
+  # Unpinned packages that every activation moves to their newest release,
+  # even when packageUpdates is offline. A pinned override stays put.
+  latestPackageSpecs = [
+    powerlinePackageSource
+  ]
+  ++ lib.optional cfg.claudeBridge.enable cfg.claudeBridge.packageSpec;
   commonExtraPackages = [
     pkgs.claude-code
     pkgs.nodejs
@@ -190,7 +197,7 @@ let
   offlinePackageUpdates = cfg.packageUpdates == "offline";
   dryRunPackageUpdateMessage =
     if offlinePackageUpdates then
-      "Would reconcile cached Pi extension packages offline with a five-minute deadline"
+      "Would reconcile cached Pi extension packages offline, then update ${lib.concatStringsSep ", " latestPackageSpecs}, each with a five-minute deadline"
     else
       "Would update managed Pi extension packages with a five-minute deadline";
 
@@ -301,8 +308,12 @@ in
 
       packageSpec = lib.mkOption {
         type = lib.types.nonEmptyStr;
-        default = "npm:pi-claude-bridge@0.13.0";
-        description = "Pinned pi-claude-bridge package source";
+        default = "npm:pi-claude-bridge";
+        description = ''
+          pi-claude-bridge package source. The unpinned default moves to the
+          newest npm release on every activation, even when packageUpdates is
+          offline; a versioned spec such as `npm:pi-claude-bridge@0.13.2` pins it
+        '';
       };
     };
 
@@ -344,7 +355,8 @@ in
         How activation runs `pi update --extensions`. `update` may fetch newer
         floating package versions; `offline` sets PI_OFFLINE=1 so activation
         only reconciles cached packages, leaving upgrades to an explicit
-        `pi update`.
+        `pi update`. Either way, activation updates the powerline footer and,
+        when enabled, Claude Bridge to their newest releases.
       '';
     };
 
@@ -489,6 +501,17 @@ in
                   ${lib.optionalString offlinePackageUpdates "PI_OFFLINE=1 "}NPM_CONFIG_UPDATE_NOTIFIER=false \
                   ${pkgs.coreutils}/bin/timeout --signal=TERM --kill-after=10s 300s \
                   ${lib.getExe config.programs.pi-coding-agent.package} update --extensions
+              ${lib.optionalString offlinePackageUpdates (
+                lib.concatMapStrings (spec: ''
+                  # Online even in offline mode. A failed fetch keeps the
+                  # installed copy rather than failing activation.
+                  PATH=${lib.escapeShellArg (lib.makeBinPath piExtraPackages)}:$PATH \
+                    NPM_CONFIG_UPDATE_NOTIFIER=false \
+                    ${pkgs.coreutils}/bin/timeout --signal=TERM --kill-after=10s 300s \
+                    ${lib.getExe config.programs.pi-coding-agent.package} update ${lib.escapeShellArg spec} \
+                    || echo ${lib.escapeShellArg "warning: could not update ${spec}; keeping the installed copy"} >&2
+                '') latestPackageSpecs
+              )}
               fi
             '';
       };

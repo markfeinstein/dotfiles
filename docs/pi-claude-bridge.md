@@ -1,7 +1,7 @@
 # Claude Bridge preset
 
-`dotfiles.pi.claudeBridge.enable` adds the pinned `pi-claude-bridge` package
-(`claudeBridge.packageSpec`, default `npm:pi-claude-bridge@0.13.0`) and makes it
+`dotfiles.pi.claudeBridge.enable` adds the `pi-claude-bridge` package
+(`claudeBridge.packageSpec`, default `npm:pi-claude-bridge`) and makes it
 the default provider for fresh sessions and native subagent roles. It is off by
 default because it needs a signed-in Claude Code account.
 
@@ -32,7 +32,12 @@ owner action, not an automatic fallback.
 
 ## Adoption notes
 
-- Bridge requires Pi 1.5.1 or later. The package pin does not lock its
+- The unpinned default moves to the newest npm release on every activation,
+  even when `dotfiles.pi.packageUpdates` is `offline`. Between activations,
+  `pi update npm:pi-claude-bridge` picks up a new release. To hold a version,
+  set `claudeBridge.packageSpec` to a versioned spec such as
+  `npm:pi-claude-bridge@0.13.2`.
+- Bridge requires Pi 1.5.1 or later. The package spec does not lock its
   transitive npm dependencies, such as the Claude Agent SDK.
 - It reuses the existing Claude Code login. Check its effective configuration
   (API keys, alternative base URLs, Bedrock, Vertex, `apiKeyHelper`) before
