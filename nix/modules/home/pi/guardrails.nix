@@ -30,6 +30,11 @@ let
   # pi-guardrails matches `rm -rf` structurally only when rm is the command
   # word, so these cover rm run through a wrapper or inside a shell string.
   rmWrapper = ''(?:${start}(?:xargs|timeout|env|nice|nohup|time|command|exec|stdbuf)(?:\s+[^\s;&|]+)*?\s+|\s-exec(?:dir)?\s+|(?<=\b(?:(?:ba|z|da|k)?sh\s+-[A-Za-z]*c|eval)\s+)["'])rm(?=\s)'';
+  # The same for sudo, doas and pkexec. Wrapper arguments are limited to
+  # options, VAR=value, numbers or durations and {}, so `xargs grep sudo` is
+  # not gated.
+  wrapperArg = ''(?:-[^\s;&|]+|[A-Za-z_][A-Za-z0-9_]*=[^\s;&|]*|[0-9.]+[smhd]?|\{\})'';
+  privilegedWrapper = ''(?:${start}(?:xargs|timeout|env|nice|nohup|time|command|exec|stdbuf)(?:\s+${wrapperArg})*\s+|\s-exec(?:dir)?\s+|(?<=\b(?:(?:ba|z|da|k)?sh\s+-[A-Za-z]*c|eval)\s+)["'])(?:sudo|doas|pkexec)${end}'';
   rmRecursiveForce = ''(?=${rest}\s(?:-[A-Za-z]*[rR][A-Za-z]*|--recursive)${end})(?=${rest}\s(?:-[A-Za-z]*f[A-Za-z]*|--force)${end})'';
   # A copy or sync whose destination (a later argument) is a bucket URL.
   copyTo = scheme: ''(?:cp|sync|rsync)(?:\s+-\S+)*\s+[^\s;&|]+(?:\s+[^\s;&|]+)*?\s+${scheme}'';
@@ -62,11 +67,17 @@ in
         description = "recursive delete of scratch paths under /tmp";
       }
     ];
+    # pi-guardrails matches these built-in keywords structurally (as the
+    # command word) when the command parses cleanly. `regex = false` must be
+    # explicit: this file has no `version`, so the extension's v0 migration
+    # stamps `regex: true` on any pattern without one, which turns "sudo"
+    # into a substring regex that gates `grep sudo` too.
     patterns =
       map
         (entry: {
           pattern = builtins.elemAt entry 0;
           description = builtins.elemAt entry 1;
+          regex = false;
         })
         [
           [
@@ -160,6 +171,7 @@ in
         (rule ''${gitCommand ''worktree\s+remove''}(?=${rest}\s(?:--force${end}|${shortFlag "f"}))'' "Git worktree force removal")
         (rule ''${tool "wt"}(?=${rest}\s(?:--(?:force|force-delete|clobber)${end}|${shortFlag "fD"}))'' "Worktrunk force flag")
         (rule "${rmWrapper}${rmRecursiveForce}" "recursive force delete through a wrapper")
+        (rule privilegedWrapper "privileged command through a wrapper or shell string")
         (rule ''${tool "find"}(?=${rest}\s-delete${end})'' "find -delete")
       ]
       ++ (if gateInfraChanges then infraRules else [ ]);

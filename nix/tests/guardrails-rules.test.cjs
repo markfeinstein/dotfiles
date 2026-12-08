@@ -366,3 +366,45 @@ test("unrelated rules are unchanged", () => {
   assert.deepEqual(matchingRules("gh issue list"), []);
   assert.deepEqual(matchingRules("gh pr view 1"), []);
 });
+
+// The generated config has no `version`, so pi-guardrails' v0 migration sets
+// `regex: true` on every pattern that lacks a `regex` key. A plain keyword
+// then becomes a substring regex and skips the structural matcher, so
+// `grep "sudo" f` would be gated like `sudo ls`.
+test("every pattern sets regex explicitly", () => {
+  for (const rule of [...rules, ...allowed]) {
+    assert.equal(typeof rule.regex, "boolean", rule.pattern);
+  }
+  const sudo = rules.find((rule) => rule.pattern === "sudo");
+  assert.equal(sudo.regex, false);
+});
+
+const PRIVILEGED = "privileged command through a wrapper or shell string";
+
+test("sudo through a wrapper or shell string is gated", () => {
+  for (const command of [
+    'bash -c "sudo ls"',
+    "sh -c 'doas reboot'",
+    "eval 'sudo id'",
+    "xargs sudo rm < files",
+    "xargs -n 1 sudo kill",
+    "env FOO=1 sudo ls",
+    "timeout 5s sudo ls",
+    "find . -exec sudo chown u {} +",
+    "nohup pkexec foo",
+  ]) {
+    assert.ok(matchingRules(command).includes(PRIVILEGED), command);
+  }
+});
+
+test("searching for sudo is not gated by the wrapper rule", () => {
+  for (const command of [
+    'grep -n -i "sudo\\|account" f',
+    "xargs grep -l sudo",
+    "env | grep sudo",
+    'rg "sh -c sudo" .',
+    "echo nosudo",
+  ]) {
+    assert.ok(!matchingRules(command).includes(PRIVILEGED), command);
+  }
+});
