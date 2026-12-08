@@ -3,10 +3,12 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import type {
-  ExtensionAPI,
-  RegisteredMcpServer,
+import {
+  initTheme,
+  type ExtensionAPI,
+  type RegisteredMcpServer,
 } from "@earendil-works/pi-coding-agent";
+import { visibleWidth } from "@earendil-works/pi-tui";
 import {
   evaluateMcpPermission,
   formatMcpApprovalSummary,
@@ -470,6 +472,9 @@ async function batchHarness(tools: Array<{ name: string; annotations?: Record<st
   return {
     prompts,
     start,
+    handler(name: string) {
+      return handlers.get(name)!;
+    },
     answer(value: string) {
       answer = value;
     },
@@ -585,6 +590,162 @@ test("calls with no prompt fields cannot match a batch", async () => {
   try {
     await gate.approve([{ tool: EDIT, scope: scopeOf("SWE-1") }]);
     assert.equal((await gate.call(EDIT, { inputs: { body: "x" } })).prompted, true);
+  } finally {
+    gate.cleanup();
+  }
+});
+
+const READ = "mcp__docs__getPage";
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+// A UI whose select calls stay open until the test answers them.
+function pendingUi() {
+  const shown: Array<{ message: string; answer: (value: string) => void }> = [];
+  const waiters: Array<() => void> = [];
+  return {
+    shown,
+    ui: {
+      select(message: string) {
+        const reply = deferred<string>();
+        shown.push({ message, answer: reply.resolve });
+        waiters.splice(0).forEach((wake) => wake());
+        return reply.promise;
+      },
+    },
+    async next(count: number) {
+      while (shown.length < count) await new Promise<void>((wake) => waiters.push(wake));
+      return shown[count - 1];
+    },
+  };
+}
+
+const settle = () => new Promise((done) => setTimeout(done, 0));
+
+test("concurrent approval prompts show one at a time, numbered within the turn", async () => {
+  const gate = await batchHarness([{ name: EDIT }]);
+  try {
+    const screen = pendingUi();
+    const ctx = { hasUI: true, ui: screen.ui, abort() {} };
+    const call = gate.handler("tool_call");
+    const results = ["SWE-1", "SWE-2", "SWE-3"].map((key, n) =>
+      call({ toolName: EDIT, toolCallId: `parent/${n}`, parentToolCallId: "parent", input: editOf(key) }, ctx),
+    );
+    const first = await screen.next(1);
+    await settle();
+    assert.equal(screen.shown.length, 1, "later prompts wait");
+    assert.match(first.message, /^1\/3 · MCP permission required/);
+    first.answer("Allow once");
+    const second = await screen.next(2);
+    assert.match(second.message, /^2\/3 [\s\S]*SWE-2/);
+    second.answer("Deny");
+    (await screen.next(3)).answer("Allow once");
+    const outcomes = (await Promise.all(results)).map((result) => (result as { block?: boolean } | undefined)?.block === true);
+    assert.deepEqual(outcomes, [false, true, false]);
+
+    await gate.handler("turn_start")({}, ctx);
+    const next = call({ toolName: EDIT, toolCallId: "solo", input: editOf("SWE-4") }, ctx);
+    const fresh = await screen.next(4);
+    assert.match(fresh.message, /^1\/1 · /, "a new turn starts the count again");
+    fresh.answer("Allow once");
+    await next;
+  } finally {
+    gate.cleanup();
+  }
+});
+
+test("the count includes later sibling calls in the message that will ask", async () => {
+  const gate = await batchHarness([{ name: EDIT }, { name: READ, annotations: { readOnlyHint: true } }]);
+  try {
+    await gate.approve([{ tool: EDIT, scope: scopeOf("SWE-3") }]);
+    const toolCall = (id: string, name: string, args: unknown) => ({ type: "toolCall", id, name, arguments: args });
+    const message = {
+      role: "assistant",
+      content: [
+        { type: "text", text: "Editing" },
+        toolCall("a", EDIT, editOf("SWE-1")),
+        toolCall("b", READ, { id: "page" }),
+        toolCall("c", "bash", { command: "true" }),
+        toolCall("d", EDIT, editOf("SWE-3")),
+        toolCall("e", EDIT, editOf("SWE-2")),
+      ],
+    };
+    const screen = pendingUi();
+    const ctx = {
+      hasUI: true,
+      ui: screen.ui,
+      abort() {},
+      sessionManager: { getBranch: () => [{ type: "message", message: { role: "user", content: "go" } }, { type: "message", message }] },
+    };
+    const first = gate.handler("tool_call")({ toolName: EDIT, toolCallId: "a", input: editOf("SWE-1") }, ctx);
+    const prompt = await screen.next(1);
+    assert.match(prompt.message, /^2\/3 · /, "batch prompt was 1; SWE-2 still asks, the read and batched SWE-3 do not");
+    prompt.answer("Allow once");
+    await first;
+  } finally {
+    gate.cleanup();
+  }
+});
+
+test("declining and stopping skips the prompts still waiting", async () => {
+  const gate = await batchHarness([{ name: EDIT }]);
+  try {
+    const screen = pendingUi();
+    let aborts = 0;
+    const ctx = { hasUI: true, ui: screen.ui, abort: () => aborts++ };
+    const call = gate.handler("tool_call");
+    const results = ["SWE-1", "SWE-2", "SWE-3"].map((key) => call({ toolName: EDIT, input: editOf(key) }, ctx));
+    (await screen.next(1)).answer("Decline and stop");
+    const outcomes = await Promise.all(results);
+    assert.equal(screen.shown.length, 1);
+    assert.equal(aborts, 1);
+    assert.ok(outcomes.every((result) => (result as { block?: boolean }).block === true));
+  } finally {
+    gate.cleanup();
+  }
+});
+
+test("the TUI approval float has a warning-colored heavy frame and a header badge", async () => {
+  initTheme("dark");
+  const gate = await batchHarness([{ name: EDIT }]);
+  try {
+    const WARN = "\u001b[33m";
+    const theme = {
+      fg: (color: string, text: string) => (color === "warning" ? `${WARN}${text}\u001b[39m` : text),
+      bold: (text: string) => text,
+      inverse: (text: string) => `\u001b[7m${text}\u001b[27m`,
+    };
+    let lines: string[] = [];
+    let options: any;
+    const ui = {
+      custom(factory: any, opts: unknown) {
+        options = opts;
+        return new Promise((done) => {
+          const tui = { terminal: { rows: 40 }, requestRender() {} };
+          const keybindings = { matches: () => false };
+          const overlay = factory(tui, theme, keybindings, done);
+          lines = overlay.render(80);
+          done("Allow once");
+        });
+      },
+    };
+    const ctx = { hasUI: true, mode: "tui", ui, abort() {} };
+    await gate.handler("tool_call")({ toolName: EDIT, toolCallId: "solo", input: editOf("SWE-1") }, ctx);
+    assert.equal(options.overlay, true);
+    const plain = lines.map((line) => line.replace(/\u001b\[[0-9;]*m/g, ""));
+    assert.ok(plain.every((line) => visibleWidth(line) === 80), "every row fills the width");
+    assert.match(plain[0], /^┏━+┓$/);
+    assert.match(plain.at(-1)!, /^┗━+┛$/);
+    assert.ok(plain.slice(1, -1).every((line) => line.startsWith("┃") && line.endsWith("┃")));
+    assert.ok(lines[0].startsWith(`${WARN}┏`), "frame uses the warning color");
+    assert.match(plain[1], /^┃   MCP APPROVAL 1\/1  MCP permission required/);
+    assert.match(lines[1], /\u001b\[7m.*MCP APPROVAL 1\/1 .*\u001b\[27m/, "badge is inverse");
   } finally {
     gate.cleanup();
   }
