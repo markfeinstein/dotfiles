@@ -51,9 +51,10 @@
   can end any session without losing context. Record each decision, result,
   and next step in its system of record when it happens, not at the end: the
   daily note's Log and Plan when the work has one (a local edit), and the
-  ticket or PR for what other people need. Ticket and PR text posts under
-  the user's name, so collect it at milestones and before long waits, and
-  ask in one message that shows the final text.
+  ticket or the PR, whichever people will read, for what other people need;
+  don't restate in one what the other already shows. Ticket and PR text
+  posts under the user's name, so collect it at milestones and before long
+  waits, and ask in one message that shows the final text.
 - Before a wait, a handoff, or a reply that ends a task, make sure nothing
   needed to continue exists only in the transcript: unposted drafts,
   unconfirmed steps (marked "check"), worktrees, branches, and promises to
