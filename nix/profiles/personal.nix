@@ -1,18 +1,9 @@
 {
-  config,
   lib,
   pkgs,
   ...
 }:
 {
-  # Only the personal profile may send Sol compaction requests to Luna.
-  home.file.".pi/agent/extensions/personal-luna-compaction" = lib.mkIf config.dotfiles.pi.enable {
-    source = import ../modules/home/pi/sol-compaction.nix {
-      inherit pkgs;
-      profile = "personal";
-    };
-  };
-
   profile = {
     name = "personal";
     obsidian.vaults = lib.mkDefault [
@@ -34,6 +25,26 @@
 
     pi = {
       solidcraft.enable = pkgs.stdenv.hostPlatform.isDarwin;
+
+      # Personal sessions compact with OpenAI only. Luna writes the summary;
+      # requests too large for Luna's window go to Sol.
+      groundedCompaction = {
+        enable = true;
+        config = lib.mkDefault {
+          defaultPreset = "luna";
+          largeContextPreset = "sol";
+          presets = {
+            luna = {
+              model = "openai-codex/gpt-6-luna";
+              thinkingLevel = "low";
+            };
+            sol = {
+              model = "openai-codex/gpt-6.2-sol";
+              thinkingLevel = "medium";
+            };
+          };
+        };
+      };
 
       hiddenModels = {
         providers = [

@@ -316,28 +316,49 @@ let
               '';
           pi-compaction =
             let
-              lunaExtension = ".pi/agent/extensions/personal-luna-compaction";
-              haikuExtension = ".pi/agent/extensions/work-haiku-compaction";
-              personalFiles = homeConfigurations."${system}-personal".config.home.file;
-              workFiles = homeConfigurations."${system}-work".config.home.file;
+              piPackages = home: home.config.programs.pi-coding-agent.settings.packages;
+              groundedPackage =
+                home:
+                let
+                  matches = lib.filter (lib.hasInfix "-pi-grounded-compaction-") (piPackages home);
+                in
+                assert builtins.length matches == 1;
+                builtins.head matches;
+              # Old Sol-only compaction extensions would race grounded-compaction.
+              noOtherCompactor =
+                home:
+                lib.all (name: !(lib.hasSuffix "-compaction" name)) (
+                  map (lib.removePrefix ".pi/agent/extensions/") (builtins.attrNames home.config.home.file)
+                );
+              personalHome = homeConfigurations."${system}-personal";
+              workHome = homeConfigurations."${system}-work";
+              bridgeWorkHome = workHome.extendModules {
+                modules = [ { dotfiles.pi.claudeBridge.enable = true; } ];
+              };
             in
-            assert !(builtins.hasAttr lunaExtension workFiles);
-            assert !(builtins.hasAttr haikuExtension personalFiles);
+            assert lib.all noOtherCompactor [
+              personalHome
+              workHome
+              bridgeWorkHome
+            ];
             pkgs.runCommand "pi-compaction-check"
               {
                 nativeBuildInputs = [ pkgs.nodejs ];
+                PI_BIN = lib.getExe pkgs.pi-coding-agent;
                 PI_MODULE_ROOT = "${pkgs.pi-coding-agent}/lib/node_modules/pi-monorepo";
-                PI_LUNA_EXTENSION = "${personalFiles.${lunaExtension}.source}/index.ts";
-                PI_HAIKU_EXTENSION = "${workFiles.${haikuExtension}.source}/index.ts";
                 PI_COMPACTION_SETTINGS = pkgs.writeText "pi-compaction-settings.json" (
                   builtins.toJSON (import ./modules/home/pi/settings.nix { inherit lib pkgs; }).compaction
                 );
+                PI_GROUNDED_PERSONAL = groundedPackage personalHome;
+                PI_GROUNDED_WORK = groundedPackage workHome;
+                PI_GROUNDED_WORK_BRIDGE = groundedPackage bridgeWorkHome;
               }
               ''
+                export HOME="$TMPDIR/home"
+                mkdir -p "$HOME"
                 node --test \
                   ${./tests/pi-compaction.test.mjs} \
-                  ${./tests/pi-personal-luna-compaction.test.mjs} \
-                  ${./tests/pi-work-haiku-compaction.test.mjs}
+                  ${./tests/pi-grounded-compaction.test.mjs}
                 touch "$out"
               '';
           pi-coordinator = import ./tests/pi-coordinator.nix {
