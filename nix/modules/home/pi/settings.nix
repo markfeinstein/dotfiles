@@ -87,8 +87,8 @@ in
     };
   };
 
-  # Compact at 600K of the default model's 1.05M window.
-  compaction.modelOverrides."openai-codex/gpt-6.2-sol".reserveTokens = 450000;
+  # Use Sol's live context window so registry updates don't move the percentage.
+  compaction.modelOverrides."openai-codex/gpt-6.2-sol".thresholdPercent = 50;
 
   branchSummary.skipPrompt = true;
 

@@ -43,7 +43,10 @@ in
   git-readonly = final.callPackage ../packages/git-readonly.nix { };
   marksman = final.callPackage ../packages/marksman-bin.nix { };
   pam-tid-look = final.callPackage ../packages/pam-tid-look.nix { };
-  pi-coding-agent = piCodingAgent;
+  pi-coding-agent = piCodingAgent.overrideAttrs (old: {
+    # Remove once Pi supports percentage-based auto-compaction natively.
+    patches = (old.patches or [ ]) ++ [ ./pi-compaction-threshold-percent.patch ];
+  });
 
   # nixpkgs still ships Keymapp 1.3.7, which predates Wireless Voyager's
   # Bluetooth live-view and flashing support. Keep the Linux package unchanged;

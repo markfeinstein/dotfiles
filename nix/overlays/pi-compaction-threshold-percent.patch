@@ -1,0 +1,177 @@
+--- a/packages/coding-agent/docs/compaction.md
++++ b/packages/coding-agent/docs/compaction.md
+@@ -32,6 +32,8 @@
+ contextTokens > contextWindow - reserveTokens
+ ```
+
++If `thresholdPercent` is set, Pi instead checks `contextTokens > contextWindow * thresholdPercent / 100`.
++
+ By default, `reserveTokens` is 16384 tokens (configurable in `~/.pi/agent/settings.json` or `<project-dir>/.pi/settings.json`). It only decides when compaction starts. Summary requests use the model's output limit, reduced when needed so input and output fit the context window.
+
+ During a multi-turn agent run, Pi checks the canonical projected context after tools finish and their results are appended, before starting the next assistant response. If the threshold is crossed, Pi compacts during `prepareNextTurn`, then performs the existing catch-up steering poll before `turn_start`. It skips this between-turn check when the completed tool batch terminates the run and no queued message requires another response. Pi also checks before a new user prompt and performs final-attempt overflow recovery after the low-level run ends.
+@@ -432,13 +434,14 @@
+ |---------|---------|-------------|
+ | `enabled` | `true` | Enable auto-compaction |
+ | `reserveTokens` | `16384` | Free context tokens below which auto-compaction starts |
++| `thresholdPercent` | Not set | Percentage of the model's context window above which auto-compaction starts (strictly between 0 and 100) |
+ | `keepRecentTokens` | `20000` | Recent tokens to keep (not summarized) |
+
+ Disable auto-compaction with `"enabled": false`. You can still compact manually with `/compact`.
+
+ ### Per-model overrides
+
+-Use `compaction.modelOverrides` to tune token budgets for different models:
++Use `compaction.modelOverrides` to tune thresholds and token budgets for different models. At either scope, `thresholdPercent` takes precedence over `reserveTokens`, but a model-specific reserve takes precedence over an ordinary percentage:
+
+ ```json
+ {
+@@ -447,7 +450,7 @@
+     "keepRecentTokens": 20000,
+     "modelOverrides": {
+       "some-provider/big-model": {
+-        "reserveTokens": 400000
++        "thresholdPercent": 60
+       }
+     }
+   }
+@@ -456,7 +459,7 @@
+
+ For a model with a 1M context window, this override triggers compaction above 600K tokens and keeps the ordinary 20000 recent tokens. Other models retain the ordinary 16384-token reserve.
+
+-Keys are exact, case-sensitive `provider/modelId` values, including any slashes within the model ID. Each `reserveTokens` and `keepRecentTokens` value falls back independently from the model override to the ordinary setting to the built-in default. Values must be non-negative safe integers. Invalid values in the matching model override produce an error when read; only omitted fields fall back to the ordinary setting. Model override entries must be objects. Invalid ordinary token settings produce an error when read, even if the active model has a valid override. Only omitted ordinary values use built-in defaults. `enabled` remains global, not model-specific.
++Keys are exact, case-sensitive `provider/modelId` values, including any slashes within the model ID. The threshold falls back from the model override to the ordinary setting to the built-in default. `keepRecentTokens` follows the same order independently. Token values must be non-negative safe integers; percentages must be numbers strictly between 0 and 100. Invalid values in the matching model override produce an error when read; only omitted fields fall back to the ordinary setting. Model override entries must be objects. Invalid ordinary values produce an error when read, even if the active model has a valid override. Only omitted ordinary values use built-in defaults. `enabled` remains global, not model-specific.
+
+ These resolved values are used for manual compaction, all automatic threshold checks, overflow recovery, and extension-visible `preparation.settings`. Model switches affect subsequent checks and compactions without changing ordinary settings. Compaction already in progress uses the model and settings captured for that operation. Branch summarization settings are unaffected.
+
+--- a/packages/coding-agent/docs/settings.md
++++ b/packages/coding-agent/docs/settings.md
+@@ -75,12 +75,13 @@
+ |---|---|---|---|
+ | `compaction.enabled` | boolean | `true` | Enable automatic compaction. |
+ | `compaction.reserveTokens` | number | `16384` | Free context tokens below which automatic compaction starts. |
++| `compaction.thresholdPercent` | number | None | Percentage of the model's context window above which automatic compaction starts (strictly between 0 and 100). |
+ | `compaction.keepRecentTokens` | number | `20000` | Recent tokens retained without summarization. |
+-| `compaction.modelOverrides` | object | None | Per-model token settings keyed by exact `provider/modelId`. |
++| `compaction.modelOverrides` | object | None | Per-model thresholds and token settings keyed by exact `provider/modelId`. |
+
+ <a id="per-model-compaction-overrides"></a>
+
+-Compaction token values must be non-negative safe integers. Each value resolves independently from the matching model override, then the ordinary compaction setting, then the built-in default. Project and user objects merge before model lookup.
++Compaction token values must be non-negative safe integers. Compaction uses a model-specific threshold if set, otherwise the ordinary threshold, otherwise the default token reserve. Within either scope, `thresholdPercent` takes precedence over `reserveTokens`. `keepRecentTokens` resolves independently. Project and user objects merge before model lookup.
+
+ See [Compaction Reference](compaction.md) for trigger, summarization, and validation behavior.
+
+--- a/packages/coding-agent/src/core/compaction/compaction.ts
++++ b/packages/coding-agent/src/core/compaction/compaction.ts
+@@ -119,6 +119,7 @@
+
+ export interface CompactionSettings {
+ 	enabled: boolean;
++	thresholdPercent?: number;
+ 	reserveTokens: number;
+ 	keepRecentTokens: number;
+ }
+@@ -266,7 +267,11 @@
+  */
+ export function shouldCompact(contextTokens: number, contextWindow: number, settings: CompactionSettings): boolean {
+ 	if (!settings.enabled) return false;
+-	return contextTokens > contextWindow - settings.reserveTokens;
++	const threshold =
++		settings.thresholdPercent === undefined
++			? contextWindow - settings.reserveTokens
++			: (contextWindow * settings.thresholdPercent) / 100;
++	return contextTokens > threshold;
+ }
+
+ // ============================================================================
+--- a/packages/coding-agent/src/core/settings-manager.ts
++++ b/packages/coding-agent/src/core/settings-manager.ts
+@@ -12,7 +12,6 @@
+ import { SETTINGS_DEFAULTS } from "./settings-defaults.ts";
+ import type {
+ 	CacheWarmingMode,
+-	CompactionModelOverride,
+ 	DefaultProjectTrust,
+ 	FullscreenExitOutput,
+ 	MermaidRenderingMode,
+@@ -55,7 +54,8 @@
+ /** Cache-warming profile. "idle" also warms between agent runs. */
+ export const CACHE_WARMING_MODES = ["off", "streaming", "idle"] as const satisfies readonly CacheWarmingMode[];
+
+-const DEFAULT_COMPACTION_TOKEN_SETTINGS: Required<CompactionModelOverride> = {
++type CompactionTokenField = "reserveTokens" | "keepRecentTokens";
++const DEFAULT_COMPACTION_TOKEN_SETTINGS: Record<CompactionTokenField, number> = {
+ 	reserveTokens: SETTINGS_DEFAULTS.compaction.reserveTokens,
+ 	keepRecentTokens: SETTINGS_DEFAULTS.compaction.keepRecentTokens,
+ };
+@@ -860,7 +860,7 @@
+ 	}
+
+ 	private getCompactionTokenSetting(
+-		field: keyof CompactionModelOverride,
++		field: CompactionTokenField,
+ 		model?: Pick<Model<string>, "provider" | "id">,
+ 	): number {
+ 		const compaction = this.settings.compaction;
+@@ -895,16 +895,37 @@
+ 		return this.getCompactionTokenSetting("keepRecentTokens", model);
+ 	}
+
+-	/** Resolve each token setting through model override, ordinary setting, then built-in default. */
++	private getCompactionThresholdPercent(model?: Pick<Model<string>, "provider" | "id">): number | undefined {
++		const compaction = this.settings.compaction;
++		const validate = (value: number | undefined, path: string) => {
++			if (value !== undefined && !(typeof value === "number" && value > 0 && value < 100)) {
++				throw new Error(`Invalid ${path} setting: ${String(value)}. Expected a number strictly between 0 and 100.`);
++			}
++			return value;
++		};
++		const ordinary = validate(compaction?.thresholdPercent, "compaction.thresholdPercent");
++		if (!model) return ordinary;
++		const modelKey = `${model.provider}/${model.id}`;
++		const entry = compaction?.modelOverrides?.[modelKey];
++		const override = validate(entry?.thresholdPercent, `compaction.modelOverrides["${modelKey}"].thresholdPercent`);
++		return override ?? (entry?.reserveTokens === undefined ? ordinary : undefined);
++	}
++
++	/** Resolve compaction settings through model override, ordinary setting, then built-in default. */
+ 	getCompactionSettings(model?: Pick<Model<string>, "provider" | "id">): {
+ 		enabled: boolean;
+ 		reserveTokens: number;
+ 		keepRecentTokens: number;
++		thresholdPercent?: number;
+ 	} {
++		const reserveTokens = this.getCompactionReserveTokens(model);
++		const keepRecentTokens = this.getCompactionKeepRecentTokens(model);
++		const thresholdPercent = this.getCompactionThresholdPercent(model);
+ 		return {
+ 			enabled: this.getCompactionEnabled(),
+-			reserveTokens: this.getCompactionReserveTokens(model),
+-			keepRecentTokens: this.getCompactionKeepRecentTokens(model),
++			reserveTokens,
++			keepRecentTokens,
++			...(thresholdPercent === undefined ? {} : { thresholdPercent }),
+ 		};
+ 	}
+
+--- a/packages/coding-agent/src/core/settings-schema.ts
++++ b/packages/coding-agent/src/core/settings-schema.ts
+@@ -9,14 +9,18 @@
+ function timeoutSetting(options?: TSchemaOptions) {
+ 	return Type.Union([Type.Number({ minimum: 0 }), Type.Literal("disabled")], options);
+ }
++
++const compactionThresholdPercent = Type.Optional(Type.Number({ exclusiveMinimum: 0, exclusiveMaximum: 100 }));
+
+ const CompactionModelOverrideSchema = Type.Object({
++	thresholdPercent: compactionThresholdPercent,
+ 	reserveTokens: Type.Optional(nonNegativeSafeInteger()),
+ 	keepRecentTokens: Type.Optional(nonNegativeSafeInteger()),
+ });
+
+ const CompactionSettingsSchema = Type.Object({
+ 	enabled: Type.Optional(Type.Boolean({ default: SETTINGS_DEFAULTS.compaction.enabled })),
++	thresholdPercent: compactionThresholdPercent,
+ 	reserveTokens: Type.Optional(nonNegativeSafeInteger({ default: SETTINGS_DEFAULTS.compaction.reserveTokens })),
+ 	keepRecentTokens: Type.Optional(nonNegativeSafeInteger({ default: SETTINGS_DEFAULTS.compaction.keepRecentTokens })),
+ 	modelOverrides: Type.Optional(

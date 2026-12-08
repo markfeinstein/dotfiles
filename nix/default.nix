@@ -314,6 +314,19 @@ let
                 python ${./tests/rex-label-window.py} ${../.}
                 touch "$out"
               '';
+          pi-compaction =
+            pkgs.runCommand "pi-compaction-check"
+              {
+                nativeBuildInputs = [ pkgs.nodejs ];
+                PI_MODULE_ROOT = "${pkgs.pi-coding-agent}/lib/node_modules/pi-monorepo";
+                PI_COMPACTION_SETTINGS = pkgs.writeText "pi-compaction-settings.json" (
+                  builtins.toJSON (import ./modules/home/pi/settings.nix { inherit lib pkgs; }).compaction
+                );
+              }
+              ''
+                node --test ${./tests/pi-compaction.test.mjs}
+                touch "$out"
+              '';
           pi-coordinator = import ./tests/pi-coordinator.nix {
             home = homeConfigurations."${system}-work";
             inherit lib pkgs;
