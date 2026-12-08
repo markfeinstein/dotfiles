@@ -7,6 +7,7 @@
     ./delta.nix
     ./direnv.nix
     ./fzf.nix
+    ./gh-dash.nix
     ./git.nix
     ./github.nix
     ./go.nix
