@@ -62,11 +62,22 @@ the worker transcript is written before issuing one block close. A sibling pane
 survives. The command does not delete the transcript, lease, or worktree.
 For an ungated run (`not-required`, level `none`), the coordinator's explicit
 `--evidence` is sufficient acceptance. Writer runs with a review gate need a
-recorded independent review before retirement can close their tab.
+recorded independent review before retirement can close their tab, unless the
+coordinator passes `--no-review REASON`: that retires a writer whose review never
+ran and keeps the reason in the receipt, but still refuses a review with findings.
+Given a workflow's run UUID, the command finds each child run from the
+workflow's steps and retires each one with the same checks; it reports every
+refused child and exits nonzero if any was refused. A run that never had a Rex
+tab (no owner record and no placement journal, such as a scout with
+`machine: false`) is reported as having nothing to close, and so is a run whose
+tab is already gone (Rex reports the block missing).
 A missing or ambiguous record, changed transcript, focused worker, failed or
 pending review, or an existing receipt stops retirement. Keep human-taken-over
 workers; this is an explicit coordinator decision, not an inactivity sweep.
 Unplaced scouts and placements without per-run proof need no automatic close.
+Read-only workers close their own tabs after a successful task, and a worker
+that never accepted its task fails with its tab closed; see the pi-subagents
+patches above.
 
 ## Worker tab sounds
 

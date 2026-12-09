@@ -66,13 +66,20 @@ justifies the startup, supervision, and review cost.
 - On completion, read artifacts and verify the requested observable outcome.
   A successful worker receipt, commit, test exit, or delegation return alone is
   not acceptance. Record evidence and gaps before scheduling dependent work.
-- For an accepted local Rex worker, run `rex-accept-worker RUN_UUID --evidence
-  "what I verified"` from the owning coordinator. It records acceptance and
-  closes only the original block. Writer runs with a review gate need a
-  recorded independent review before the command can close their tab.
-  Skip it for kept, failed, pending, or human-taken-over work. On refusal or
-  uncertain outcome, leave it alone; never substitute a tab close, match by
-  label, or retry a timed-out close.
+- A read-only worker (no `edit` tool, such as a scout, reviewer, researcher or
+  oracle) closes its own tab when its task succeeds, unless the tab is focused.
+  A worker that never accepts its task fails within about 30 seconds and its
+  tab closes; relaunch it once with the same brief.
+- For every other accepted local Rex worker, run `rex-accept-worker RUN_UUID
+  --evidence "what I verified"` from the owning coordinator as soon as you
+  accept it, before you report back. It records acceptance and closes only
+  the original block. For a workflow, pass the workflow's run UUID to retire
+  each child. A writer run with a review gate needs a recorded independent
+  review; when you decided the review was not worth running, pass
+  `--no-review "why"` instead of leaving the tab open. It never overrides
+  review findings. Skip retirement for kept, failed, pending, or
+  human-taken-over work. On refusal or uncertain outcome, leave it alone;
+  never substitute a tab close, match by label, or retry a timed-out close.
 - For outside systems (CI, Atlantis, review bots), use a bounded watcher such
   as `gh pr checks --watch --fail-fast` or one timed check, not repeated
   `sleep` loops.
