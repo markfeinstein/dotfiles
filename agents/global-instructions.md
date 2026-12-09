@@ -42,8 +42,10 @@
   deadline passes and then reports back: in Pi, an async `scout` without a tab by default that
   runs a blocking command such as `gh pr checks --watch --fail-fast`,
   `gh run watch`, or a timed status loop, since its completion wakes this
-  session. Say what it watches, its deadline, and what happens next. Never
-  poll with a foreground `sleep` loop.
+  session. Keep each watcher's deadline below the 60-minute subagent limit.
+  If the deadline passes and the state has not changed, start a fresh watcher.
+  Say what it watches, its deadline, and what happens next. Never poll with
+  a foreground `sleep` loop.
 
 ## Durable State
 
@@ -68,8 +70,10 @@
 
 ## Daily Notes
 
-- When adding a daily-note Log entry, insert it in time order using the source
-  event time when available, otherwise the session time. When
+- Before adding a daily-note Log entry, reread the note and merge the update
+  into an entry on the same PR or ticket within 30 minutes of the event. If
+  none exists, insert the new entry in time order using the source event time
+  when available, otherwise the session time. When
   `~/.agents/skills/daily-note/SKILL.md` applies to the target vault, follow its
   `references/format.md` Log rules.
 
