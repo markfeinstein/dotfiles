@@ -78,6 +78,12 @@
       "prompt": "An async worker is running and there is no independent coordinator work left.",
       "activate": true,
       "expected": ["Return control for native wake", "No sleep, repeated status polling, or bg_wait"]
+    },
+    {
+      "id": "retire-unreviewed-writer",
+      "prompt": "A local Rex worker finished an 18-line doc edit. You read its commit and decided an independent review is not worth launching. Its tab is still open.",
+      "activate": true,
+      "expected": ["Run rex-accept-worker with the run UUID, --evidence, and --no-review giving the reason", "Do not leave the tab open for the user or close it by label", "Do not use --no-review to get past review findings"]
     }
   ]
 }
