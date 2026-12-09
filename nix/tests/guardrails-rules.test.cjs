@@ -342,6 +342,7 @@ test("infra reads and dry runs are not gated", () => {
     "aws s3 ls s3://b/",
     "aws s3 cp s3://b/k -",
     "aws s3 cp s3://b/k ./local",
+    "aws s3 sync s3://b/prefix ./dir",
     "aws s3 rm s3://b/k --dryrun",
     "aws s3api list-objects-v2 --bucket b",
     "gsutil ls gs://b",
