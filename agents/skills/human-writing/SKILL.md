@@ -45,6 +45,8 @@ user's requested format, the recipient's needs, and technical accuracy win.
 
 Keep every fact and number. Cut formality, not information.
 
+- Name the specific items completed instead of using a summary phrase.
+
 - Ask each reader only about their own area. Leave out questions and side
   topics that belong to someone else or to another task.
 - Don't name the user as owner of their own ticket or work; it's already
@@ -55,6 +57,7 @@ Keep every fact and number. Cut formality, not information.
 - Before drafting a question for someone else, look for the answer in sources
   you can read (repo docs, Jira, Confluence, code, the bucket inventory). Ask
   only what is still open.
+- Check each factual claim against its source before showing the draft.
 - Show the user only the draft and "Post it?". If the draft asks a question,
   put one `Checked:` line before the draft naming what you checked. Do not
   explain stylistic choices.
