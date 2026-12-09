@@ -127,6 +127,7 @@ const MAX_BATCH_CALLS = 50;
 const MAX_BATCH_PURPOSE_LENGTH = 200;
 const MAX_CALL_ARGUMENT_BYTES = 16 * 1024;
 const MAX_BATCH_ARGUMENT_BYTES = 64 * 1024;
+const MAX_BATCH_RETRY_ENTRY_LENGTH = 2_000;
 const BATCH_LIFETIME_MS = 30 * 60 * 1000;
 const APPROVE_BATCH = "Approve batch";
 const STOPPED = "Decline and stop";
@@ -729,6 +730,34 @@ export function validateBatch(
   return { calls: checked };
 }
 
+function boundedBatchRetryEntry(entry: Record<string, unknown>): string {
+  const json = escapeTerminalControls(JSON.stringify(entry));
+  return json.length <= MAX_BATCH_RETRY_ENTRY_LENGTH
+    ? json
+    : `${json.slice(0, MAX_BATCH_RETRY_ENTRY_LENGTH)}… (truncated; supply the complete entry)`;
+}
+
+function nestedBatchRequiredReason(toolName: string, input: unknown): string {
+  let exact: string;
+  try {
+    exact = boundedBatchRetryEntry({ tool: toolName, arguments: input });
+  } catch {
+    exact = "(unavailable; supply the complete JSON arguments)";
+  }
+  const fields = collectApprovalFieldEntries(input);
+  const scope = Object.fromEntries(fields.map(({ path, rendered }) => [path, JSON.parse(rendered)]));
+  const renderedScope = renderBatchScope(scope);
+  const scopeEntry = renderedScope &&
+    approvalSignature(renderedScope) === approvalSignature(fields.map(({ path, rendered }) => `${path}: ${rendered}`))
+    ? boundedBatchRetryEntry({ tool: toolName, scope })
+    : "(unavailable: no usable approval scope fields; use arguments)";
+  return [
+    "Nothing was sent. Approvals for MCP calls made inside another tool (such as codemode) must be granted first with mcp_approve_batch at top level, then the call can be retried.",
+    `Batch entry with exact arguments: ${exact}`,
+    `Alternative scope entry (matches shown fields only): ${scopeEntry}`,
+  ].join("\n");
+}
+
 function plainText(value: string, limit: number): string {
   return value.replace(/[\u0000-\u001f\u007f]+/g, " ").trim().slice(0, limit);
 }
@@ -1064,6 +1093,7 @@ export function registerMcpPermissions(
       promptSnippet: "Approve listed MCP writes; use exact arguments for otherwise hidden content",
       promptGuidelines: [
         "Use mcp_approve_batch before running MCP writes the user has agreed to. List each full tool name and exactly one of arguments (the entire input; use this for approved comments, descriptions, labels or other otherwise hidden values) or scope (every field its prompt shows, such as inputs.issueIdOrKey or transition.id, with its value). An arguments grant matches the entire input, not just its scope fields.",
+        "Grant approval at top level before making batch-eligible MCP calls inside another tool such as codemode; without a matching grant those calls are blocked without prompting.",
       ],
       parameters: {
         type: "object",
@@ -1163,9 +1193,8 @@ export function registerMcpPermissions(
   pi.on("tool_call", async (event, ctx) => {
     const call = parseNativeMcpToolName(event.toolName);
     if (!call) return;
-    const annotations = pi
-      .getAllTools()
-      .find((tool) => tool.name === event.toolName)?.annotations;
+    const tool = pi.getAllTools().find((tool) => tool.name === event.toolName);
+    const annotations = tool?.annotations;
     const trust = trustedServers.get(call.serverName);
     const decision = evaluateMcpPermission(
       event.toolName,
@@ -1185,6 +1214,11 @@ export function registerMcpPermissions(
         block: true,
         reason: `MCP call blocked (no UI to confirm): ${decision.reason}`,
       };
+    }
+    // Nested calls do not expose the caller's abort signal here; its timeout
+    // would keep running while an interactive approval is open.
+    if (event.parentToolCallId && trust !== undefined && !batchIneligibility(tool, call.originalToolName)) {
+      return { block: true, reason: nestedBatchRequiredReason(event.toolName, event.input) };
     }
 
     const summary = formatMcpApprovalSummary(

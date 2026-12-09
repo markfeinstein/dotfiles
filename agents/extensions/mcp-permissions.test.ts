@@ -712,6 +712,76 @@ test("calls with no prompt fields cannot match a batch", async () => {
 });
 
 const READ = "mcp__docs__getPage";
+const DESTRUCTIVE = "mcp__docs__deletePage";
+const COMMENT = "mcp__docs__addOrEditJiraIssueComment";
+
+const nestedCall = (toolName: string, input: unknown) => ({
+  toolName, input, toolCallId: "codemode/child", parentToolCallId: "codemode",
+});
+
+test("an ungranted nested batch-eligible call blocks without waiting for UI and gives usable batch entries", async () => {
+  const gate = await batchHarness([{ name: COMMENT }]);
+  try {
+    const args = { issueIdOrKey: "SWE-1", commentBody: "Approved comment" };
+    const event = nestedCall(COMMENT, args);
+    const ctx = { hasUI: true, ui: { select: () => assert.fail("nested batch-eligible calls must not prompt") } };
+    const blocked = await gate.handler("tool_call")(event, ctx) as { block: boolean; reason: string };
+    assert.equal(blocked.block, true);
+    assert.match(blocked.reason, /Nothing was sent\.[^\n]*codemode[^\n]*mcp_approve_batch at top level/);
+    const exact = JSON.parse(blocked.reason.match(/Batch entry with exact arguments: (.*)/)![1]);
+    const scope = JSON.parse(blocked.reason.match(/Alternative scope entry \(matches shown fields only\): (.*)/)![1]);
+    assert.deepEqual(exact, { tool: COMMENT, arguments: args });
+    assert.deepEqual(scope, { tool: COMMENT, scope: { issueIdOrKey: "SWE-1" } });
+    for (const entry of [exact, scope]) {
+      assert.equal((await gate.approve([entry])).isError, false);
+      assert.equal(await gate.handler("tool_call")(event, ctx), undefined);
+    }
+    const noUi = await gate.handler("tool_call")(event, { hasUI: false }) as { block: boolean; reason: string };
+    assert.equal(noUi.block, true);
+    assert.match(noUi.reason, /no UI to confirm/);
+  } finally {
+    gate.cleanup();
+  }
+});
+
+test("an ungranted nested call truncates large retry entries without terminal controls", async () => {
+  const gate = await batchHarness([{ name: COMMENT }]);
+  try {
+    const event = nestedCall(COMMENT, { commentBody: `start\u009b${"x".repeat(20_000)}` });
+    const result = await gate.handler("tool_call")(event, { hasUI: true }) as { block: boolean; reason: string };
+    assert.equal(result.block, true);
+    assert.ok(result.reason.length < 2500);
+    assert.match(result.reason, /start\\u009b/);
+    assert.match(result.reason, /truncated; supply the complete entry/);
+    assert.match(result.reason, /no usable approval scope fields/);
+  } finally {
+    gate.cleanup();
+  }
+});
+
+test("nested destructive, privacy-sensitive and unpinned calls still prompt", async () => {
+  const names = [DESTRUCTIVE, "mcp__docs__ha_get_camera_image", "mcp__other__getPage"];
+  const gate = await batchHarness(names.map((name) => ({ name, annotations: { destructiveHint: name === DESTRUCTIVE } })));
+  try {
+    const ctx = { hasUI: true, ui: { select: (message: string) => { gate.prompts.push(message); return "Allow once"; } } };
+    for (const name of names) assert.equal(await gate.handler("tool_call")(nestedCall(name, {}), ctx), undefined);
+    assert.equal(gate.prompts.length, 3);
+    assert.match(gate.prompts[0], /destructive behavior/);
+    assert.match(gate.prompts[1], /Privacy-sensitive/);
+    assert.match(gate.prompts[2], /not pinned/);
+  } finally {
+    gate.cleanup();
+  }
+});
+
+test("a top-level ungranted batch-eligible call still prompts", async () => {
+  const gate = await batchHarness([{ name: COMMENT }]);
+  try {
+    assert.deepEqual(await gate.call(COMMENT, { issueIdOrKey: "SWE-1" }), { blocked: true, prompted: true });
+  } finally {
+    gate.cleanup();
+  }
+});
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -745,13 +815,13 @@ function pendingUi() {
 const settle = () => new Promise((done) => setTimeout(done, 0));
 
 test("concurrent approval prompts show one at a time, numbered within the turn", async () => {
-  const gate = await batchHarness([{ name: EDIT }]);
+  const gate = await batchHarness([{ name: EDIT }, { name: DESTRUCTIVE, annotations: { destructiveHint: true } }]);
   try {
     const screen = pendingUi();
     const ctx = { hasUI: true, ui: screen.ui, abort() {} };
     const call = gate.handler("tool_call");
     const results = ["SWE-1", "SWE-2", "SWE-3"].map((key, n) =>
-      call({ toolName: EDIT, toolCallId: `parent/${n}`, parentToolCallId: "parent", input: editOf(key) }, ctx),
+      call({ ...nestedCall(DESTRUCTIVE, editOf(key)), toolCallId: `parent/${n}` }, ctx),
     );
     const first = await screen.next(1);
     await settle();
