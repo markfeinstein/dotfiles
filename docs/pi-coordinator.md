@@ -113,7 +113,14 @@ The companion pi-subagents branch `feat/rex-worker-restore` adds ownership-check
 native session reopening for local Rex. Its initial source commit is `2a77bb6a`.
 The default package carries it as `nix/patches/pi-subagents/01-*.patch`; the
 published npm package does **not** include it. `02-*.patch` finds this Pi's Rex
-session from `REX_BLOCK` when Rex does not export `REX_SESSION`.
+session from `REX_BLOCK` when Rex does not export `REX_SESSION`. `03-*.patch`
+hands each prompt to a placed Pi with `rex send --submit`, resends it once if
+the Pi has not accepted it after 15 seconds, and then fails the run with the
+pane's last screen; a child that never accepted any task has its tab closed.
+Before it, a lost keystroke left the worker idle until the run's deadline.
+`04-*.patch` closes a read-only child's tab (no `edit` tool) when its last
+prompt succeeded, unless the tab is focused. The companion branch is
+`mf/rex-tab-lifecycle` in the pi-subagents checkout.
 
 The patch keeps canonical Pi JSONL history, parent/workspace/contract identity,
 and an exclusive runner-plus-Pi writer lease. It restores into a new background

@@ -1,0 +1,196 @@
+Subject: [PATCH] feat(rex): close a read-only child's pane when its task
+ succeeds
+
+---
+ docs/agents.md                             |  2 +-
+ src/runs/shared/herdr-placed-run.ts        | 10 +++++--
+ src/runs/shared/placement-host.ts          |  2 ++
+ src/runs/shared/rex-pane-host.ts           |  8 +++++
+ test/unit/placed-prompt-acceptance.test.ts | 34 ++++++++++++++++++++--
+ test/unit/rex-pane-host.test.ts            |  9 ++++++
+ test/unit/rex-restore-smoke.test.ts        |  5 ++--
+ 7 files changed, 61 insertions(+), 9 deletions(-)
+
+diff --git a/docs/agents.md b/docs/agents.md
+index d0f5e13d..8bee752d 100644
+--- a/docs/agents.md
++++ b/docs/agents.md
+@@ -296,7 +296,7 @@ pi-subagents never clones, pulls, or checks out on the machine. Generic `externa
+ 
+ The parent drives the child through the same bridge as a Herdr-placed Pi: prompt, steer, follow-up, abort, `contact_supervisor`, and results. The child Pi loads pi-subagents from its own extensions, so it must be installed at the same version. `cwd` is a directory on this machine; a relative path joins the launch directory. In Herdr, the tab opens in the `pi-subagents-…` workspace pi-subagents made for that directory if there is one, else in the one workspace with a pane in that directory, else in a new no-focus `pi-subagents-…` workspace. In Rex, pi-subagents finds `rex` in `$REX_BIN_DIR`, then on `PATH`, then in the Rex server app; in Herdr, it runs `herdr` from `$HERDR_BIN` or `PATH`.
+ 
+-A finished child keeps its tab open, with the idle Pi, until you close it; an aborted or stopped child's tab is closed. The parent hands each prompt to the placed Pi by submitting a `/pi-subagents-bridge` command in its pane (in Rex, with `rex send --submit`). If the Pi does not accept it within 15 seconds, the parent sends it once more; if that is not accepted either, the run fails with the pane's last screen in its error. A child that never accepted any task has no work to keep, so its pane is closed. Limits: native Pi only (Claude Code, Codex, Cursor, and generic `external-cli` agents are rejected), fresh context on initial launch (see local Rex restoration below), and the same restrictions as a Herdr-placed Pi (no local extension paths, process environment, nested delegation, permission rules, tool budgets, or `outputSchema`).
++A finished child keeps its tab open, with the idle Pi, until you close it; an aborted or stopped child's tab is closed. A child whose active tools do not include `edit` (a scout, reviewer, researcher or oracle, for example) is read-only: once its last prompt succeeds, its tab is closed when the run ends, unless you have that tab focused. Its transcript stays on disk. The parent hands each prompt to the placed Pi by submitting a `/pi-subagents-bridge` command in its pane (in Rex, with `rex send --submit`). If the Pi does not accept it within 15 seconds, the parent sends it once more; if that is not accepted either, the run fails with the pane's last screen in its error. A child that never accepted any task has no work to keep, so its pane is closed. Limits: native Pi only (Claude Code, Codex, Cursor, and generic `external-cli` agents are rejected), fresh context on initial launch (see local Rex restoration below), and the same restrictions as a Herdr-placed Pi (no local extension paths, process environment, nested delegation, permission rules, tool budgets, or `outputSchema`).
+ 
+ A `local` child edits this machine's disk, so in either terminal it gets the same local cwd check, Git evidence and output-file handling as a child without `machine`.
+ 
+diff --git a/src/runs/shared/herdr-placed-run.ts b/src/runs/shared/herdr-placed-run.ts
+index 9fe3e632..1fe7ca24 100644
+--- a/src/runs/shared/herdr-placed-run.ts
++++ b/src/runs/shared/herdr-placed-run.ts
+@@ -93,7 +93,7 @@ function waitForReadyBridgeFrame(bridge: BridgeChannel, timeoutMs: number, timeo
+ }
+ 
+ export class HerdrPiSession<C extends PlacementSockets = PlacementSockets> implements ChildSession {
+-	readonly #listeners = new Set<(event: ChildSessionEvent) => void>(); #messages: AgentMessage[] = []; #sequence = 0; #disposed = false; #aborted = false; #taskStarted = false; #initialGit?: HerdrRemoteGitStatus; #finalGit?: HerdrRemoteGitStatus;
++	readonly #listeners = new Set<(event: ChildSessionEvent) => void>(); #messages: AgentMessage[] = []; #sequence = 0; #disposed = false; #aborted = false; #taskStarted = false; #lastPromptOk = false; #initialGit?: HerdrRemoteGitStatus; #finalGit?: HerdrRemoteGitStatus;
+ 	readonly #operations = new Map<string, { resolve(): void; reject(error: Error): void; accepted: boolean; settled: boolean; onAccepted?: () => void }>();
+ 	bridgeForward: { close(): Promise<void> }; bridge: BridgeChannel; readonly requestedTools: string[] | undefined; readonly model: string | undefined; #evidenceCursor = 0; #reconnecting?: Promise<void>; #reconnectFactory?: () => Promise<void>; #reconnectFailure?: Error;
+ 	localSessionClaim?: LocalRexSessionClaim;
+@@ -124,7 +124,8 @@ export class HerdrPiSession<C extends PlacementSockets = PlacementSockets> imple
+ 			await this.host.prompt(this.connection, this.identity, command, options);
+ 			if (operation === "prompt") await this.#awaitAccepted(accepted, completion, command, options);
+ 			await completion;
+-		} catch (error) { if (operation === "prompt" && this.bridge.failed) { await this.reconnect(); await completion; return; } const pending = this.#operations.get(requestId); if (pending) pending.settled = true; throw error; } finally { if (operation === "prompt") this.#operations.delete(requestId); }
++			if (operation === "prompt") this.#lastPromptOk = true;
++		} catch (error) { if (operation === "prompt") this.#lastPromptOk = false; if (operation === "prompt" && this.bridge.failed) { await this.reconnect(); await completion; this.#lastPromptOk = true; return; } const pending = this.#operations.get(requestId); if (pending) pending.settled = true; throw error; } finally { if (operation === "prompt") this.#operations.delete(requestId); }
+ 	}
+ 	/**
+ 	 * The command is typed into the child's terminal, and a keystroke can be lost (for example while Pi is still starting).
+@@ -148,7 +149,10 @@ export class HerdrPiSession<C extends PlacementSockets = PlacementSockets> imple
+ 	}
+ 	subscribe(listener: (event: ChildSessionEvent) => void) { this.#listeners.add(listener); return () => this.#listeners.delete(listener); }
+ 	prompt(text: string) { return this.#operation("prompt", text); } steer(text: string) { return this.#operation("steer", text); } followUp(text: string) { return this.#operation("follow-up", text); } async abort() { this.#aborted = true; await this.#operation("abort"); }
+-	async dispose() { if (this.#disposed) return; this.#disposed = true; if (this.#replyTimer) clearInterval(this.#replyTimer); this.bridge.close(); await this.bridgeForward.close(); await this.owner.cleanup(this.#aborted); if (this.#aborted) this.localSessionClaim?.lease.release(); }
++	async dispose() { if (this.#disposed) return; this.#disposed = true; if (this.#replyTimer) clearInterval(this.#replyTimer); this.bridge.close(); await this.bridgeForward.close(); const close = this.#aborted || await this.#closeFinishedReadOnly(); await this.owner.cleanup(close); if (close) this.localSessionClaim?.lease.release(); }
++	/** A child without the edit tool keeps nothing in its pane that its transcript lacks, so its pane closes once its last prompt succeeded, unless the operator is looking at it. */
++	get readOnly(): boolean { return Array.isArray(this.requestedTools) && !this.requestedTools.includes("edit"); }
++	async #closeFinishedReadOnly(): Promise<boolean> { const owned = this.owner.owned; if (!this.#lastPromptOk || !this.readOnly || !owned || !this.host.operatorFocused) return false; try { return !(await this.host.operatorFocused(this.connection, owned)); } catch { return false; } }
+ 	get messages() { return this.#messages; } get sessionFile(): string | undefined { return this.localSessionClaim?.file; } get sessionId() { return this.identity.nativeSessionId; } get modelId() { return this.model; }
+ 	get machineEvidence() { return { provider: this.owner.machine.provider, machineId: this.identity.machineId, ...(this.#initialGit ? { initial: this.#initialGit } : {}), ...(this.#finalGit ? { final: this.#finalGit } : {}) }; }
+ 	get placementSnapshot() { return this.owner.snapshot; }
+diff --git a/src/runs/shared/placement-host.ts b/src/runs/shared/placement-host.ts
+index 9613bd11..3dd648fc 100644
+--- a/src/runs/shared/placement-host.ts
++++ b/src/runs/shared/placement-host.ts
+@@ -39,6 +39,8 @@ export interface PlacementPaneHost<C extends PlacementSockets = PlacementSockets
+ 	prompt(connection: C, identity: HerdrRunIdentity, text: string, options?: PlacementPromptOptions): Promise<void>;
+ 	/** The pane's visible text, for diagnosing a child that never took its task. Optional and best-effort. */
+ 	capture?(connection: C, identity: HerdrRunIdentity): Promise<string | undefined>;
++	/** True when the operator has the pane focused, so an optional close leaves it open. Optional; without it, panes are never closed optionally. */
++	operatorFocused?(connection: C, owned: PlacementOwnedPane): Promise<boolean>;
+ 	subscribe(connection: C, paneId: string, listener: (event: unknown) => void, onDisconnect: (error: Error) => void): Promise<() => void>;
+ 	paneEvent(event: unknown, fallback: PlacementRunState): { terminalId: unknown; paneId: unknown; state: PlacementRunState } | undefined;
+ 	panes(connection: C, identity: HerdrRunIdentity): Promise<P>;
+diff --git a/src/runs/shared/rex-pane-host.ts b/src/runs/shared/rex-pane-host.ts
+index 835f542c..678cd7b9 100644
+--- a/src/runs/shared/rex-pane-host.ts
++++ b/src/runs/shared/rex-pane-host.ts
+@@ -17,6 +17,7 @@ const sessionInspection = Compile(Type.Object({ session_id: Type.String() }));
+ const sessionList = Compile(Type.Object({ sessions: Type.Array(Type.Object({ session_id: Type.String(), label: Type.Optional(Type.String()) })) }));
+ const createdWindow = Compile(Type.Object({ window_id: Type.String(), block_ids: Type.Tuple([Type.String()]) }));
+ const sessionWindows = Compile(Type.Object({ windows: Type.Array(Type.Object({ window_id: Type.String(), label: Type.Optional(Type.String()), layers: Type.Array(Type.Object({ blocks: Type.Array(Type.Object({ block_id: Type.String() })) })) })) }));
++const sessionFocus = Compile(Type.Object({ active_window_id: Type.Optional(Type.String()), windows: Type.Array(Type.Object({ window_id: Type.String(), focused_block_id: Type.Optional(Type.String()) })) }));
+ const blockProcess = Compile(Type.Object({ foreground: Type.Object({ pid: Type.Integer() }) }));
+ const bridgeManifestPid = Compile(Type.Object({ pid: Type.Integer() }));
+ 
+@@ -222,6 +223,13 @@ export const rexPaneHost = {
+ 		requireRexSuccess(await runRex(connection, ["send", "-s", connection.session, "-b", identity.paneId, "--", text], "send"), "send");
+ 		requireRexSuccess(await runRex(connection, ["send-key", "-s", connection.session, "-b", identity.paneId, "enter"], "send-key"), "send-key");
+ 	},
++	async operatorFocused(connection, owned) {
++		const inspected = await runRex(connection, ["session", "inspect", connection.session, "--json"], "session inspect");
++		requireRexSuccess(inspected, "session inspect");
++		const view = parseRexJson(inspected.stdout, sessionFocus, "session inspect");
++		if (!view) return true;
++		return view.active_window_id === owned.tabId && view.windows.some((window) => window.window_id === owned.tabId && window.focused_block_id === owned.paneId);
++	},
+ 	async capture(connection, identity) {
+ 		const captured = await runRex(connection, ["block", "capture", "-s", connection.session, "-b", identity.paneId, "--trim"], "block capture");
+ 		return captured.status === 0 ? captured.stdout : undefined;
+diff --git a/test/unit/placed-prompt-acceptance.test.ts b/test/unit/placed-prompt-acceptance.test.ts
+index 0202ff66..ba580e04 100644
+--- a/test/unit/placed-prompt-acceptance.test.ts
++++ b/test/unit/placed-prompt-acceptance.test.ts
+@@ -14,7 +14,7 @@ const runtime = { runId: "run", agent: "worker", childIndex: 0, fanoutChild: fal
+ interface Harness { session: HerdrPiSession; sent: string[]; cleanups: boolean[]; captures: number; deliver(command: string): Promise<void>; close(): Promise<void> }
+ 
+ /** A real child-side bridge and parent session, with the terminal replaced: `deliver` plays the part of Pi running a typed command. */
+-async function harness(name: string, tools: string[], typed: (command: string, attempt: number, deliver: (command: string) => Promise<void>) => Promise<void> | void): Promise<Harness> {
++async function harness(name: string, tools: string[], typed: (command: string, attempt: number, deliver: (command: string) => Promise<void>) => Promise<void> | void, focused = false): Promise<Harness> {
+ 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ppa-")), runId = `run_${name}`;
+ 	const old = { mode: process.env[HERDR_PI_MODE_ENV], run: process.env[HERDR_PI_RUN_ENV], dir: process.env[HERDR_PI_RUNTIME_DIR_ENV] };
+ 	process.env[HERDR_PI_MODE_ENV] = "1"; process.env[HERDR_PI_RUN_ENV] = runId; process.env[HERDR_PI_RUNTIME_DIR_ENV] = dir;
+@@ -26,8 +26,8 @@ async function harness(name: string, tools: string[], typed: (command: string, a
+ 	const sent: string[] = [], cleanups: boolean[] = []; let captures = 0;
+ 	const deliver = async (typedCommand: string) => { await command!(typedCommand.replace(/^\/pi-subagents-bridge /u, ""), ctx); };
+ 	const identity: HerdrRunIdentity = { runId, machineId: "local", target: "local", session: "session:x", workspaceId: "session:x", tabId: "window:x", paneId: "block:x", terminalId: "block:x", agentName: "pi-x", nativeSessionId: "native", cwd: process.cwd(), runtimeDir: dir };
+-	const host = { async prompt(_connection: unknown, _identity: unknown, text: string) { sent.push(text); await typed(text, sent.length, deliver); }, async capture() { captures++; return "line 1\n> /pi-subagents-bridge lost\n"; } };
+-	const owner = { identity, machine, connection: {}, host, async cleanup(close: boolean) { cleanups.push(close); } } as unknown as HerdrPlacedRunOwner;
++	const host = { async prompt(_connection: unknown, _identity: unknown, text: string) { sent.push(text); await typed(text, sent.length, deliver); }, async capture() { captures++; return "line 1\n> /pi-subagents-bridge lost\n"; }, async operatorFocused() { return focused; } };
++	const owner = { identity, machine, connection: {}, host, owned: { workspaceId: "session:x", tabId: "window:x", paneId: "block:x" }, async cleanup(close: boolean) { cleanups.push(close); } } as unknown as HerdrPlacedRunOwner;
+ 	const session = new HerdrPiSession(owner, { async close() {} }, bridge, tools, "p/m", runtime);
+ 	return { session, sent, cleanups, get captures() { return captures; }, deliver, async close() { await session.dispose(); bridge.close(); handlers.get("session_shutdown")?.(); for (const [key, value] of [[HERDR_PI_MODE_ENV, old.mode], [HERDR_PI_RUN_ENV, old.run], [HERDR_PI_RUNTIME_DIR_ENV, old.dir]] as const) value === undefined ? delete process.env[key] : process.env[key] = value; fs.rmSync(dir, { recursive: true, force: true }); } } as Harness;
+ }
+@@ -69,3 +69,31 @@ describe("placed prompt acceptance", { skip: process.platform === "win32" }, ()
+ 		assert.deepEqual(h.cleanups, [false]);
+ 	});
+ });
++
++describe("closing a read-only child's pane", { skip: process.platform === "win32" }, () => {
++	const saved = { ...placedPromptAcceptance };
++	beforeEach(() => { placedPromptAcceptance.timeoutMs = 100; placedPromptAcceptance.attempts = 2; });
++	afterEach(() => { Object.assign(placedPromptAcceptance, saved); });
++
++	it("closes the pane of a child without edit once its task succeeds", async () => {
++		const h = await harness("readonly", ["read", "bash", "write"], (command, _attempt, deliver) => deliver(command));
++		try { await h.session.prompt("look"); } finally { await h.close(); }
++		assert.deepEqual(h.cleanups, [true]);
++	});
++
++	it("leaves a read-only child's pane open while the operator has it focused", async () => {
++		const h = await harness("rofocus", ["read"], (command, _attempt, deliver) => deliver(command), true);
++		try { await h.session.prompt("look"); } finally { await h.close(); }
++		assert.deepEqual(h.cleanups, [false]);
++	});
++
++	it("leaves a read-only child's pane open when its task did not succeed", async () => {
++		const h = await harness("rofail", ["read"], () => undefined);
++		try { await h.session.prompt("first").catch(() => undefined); } finally { await h.close(); }
++		assert.deepEqual(h.cleanups, [true], "a child that never started is closed as before");
++		let lose = false;
++		const g = await harness("rofail2", ["read"], (command, _attempt, deliver) => lose ? undefined : deliver(command));
++		try { await g.session.prompt("first"); lose = true; await g.session.prompt("second").catch(() => undefined); } finally { await g.close(); }
++		assert.deepEqual(g.cleanups, [false]);
++	});
++});
+diff --git a/test/unit/rex-pane-host.test.ts b/test/unit/rex-pane-host.test.ts
+index 7c695334..1f8a91c3 100644
+--- a/test/unit/rex-pane-host.test.ts
++++ b/test/unit/rex-pane-host.test.ts
+@@ -78,6 +78,15 @@ describe("Rex pane host exit codes and cleanup", { skip: process.platform === "w
+ 		await assert.rejects(rexPaneHost.prompt(connection, { ...identity }, "/pi-subagents-bridge 2_cd"), /target no longer exists/u);
+ 	});
+ 
++	it("reports the pane focused only when its window is active and the pane is that window's focus", async () => {
++		const connection = await connect();
++		const view = (active: string, focused: string) => fs.writeFileSync(path.join(dir, "session.out"), JSON.stringify({ session_id: session, active_window_id: active, windows: [{ window_id: "window:w1", focused_block_id: focused }, { window_id: "window:w2", focused_block_id: "block:b9" }] }));
++		view("window:w1", "block:b1"); assert.equal(await rexPaneHost.operatorFocused(connection, owned), true);
++		view("window:w2", "block:b1"); assert.equal(await rexPaneHost.operatorFocused(connection, owned), false);
++		view("window:w1", "block:b2"); assert.equal(await rexPaneHost.operatorFocused(connection, owned), false);
++		fs.writeFileSync(path.join(dir, "session.out"), "{}"); assert.equal(await rexPaneHost.operatorFocused(connection, owned), true, "an unreadable view keeps the pane");
++	});
++
+ 	it("treats an already-gone block as closed without closing anything", async () => {
+ 		const connection = await connect(); script("inspect", [3]);
+ 		await closeOwnedRexPane(connection, owned);
+diff --git a/test/unit/rex-restore-smoke.test.ts b/test/unit/rex-restore-smoke.test.ts
+index aef17852..f28785b3 100644
+--- a/test/unit/rex-restore-smoke.test.ts
++++ b/test/unit/rex-restore-smoke.test.ts
+@@ -84,9 +84,10 @@ test("real Pi in private Rex restores its native history and refuses a live dupl
+ 		assert.match(JSON.stringify(requests[1].messages), /first-native-answer-7439/);
+ 		assert.match(fs.readFileSync(file, "utf8"), /restored-native-answer-7439/);
+ 		assert.equal(fs.readFileSync(file, "utf8").split('"type":"session"').length - 1, 1);
+-		await restored.abort(); await restored.dispose();
++		// No abort: the worker is read-only and its prompt succeeded, so disposal closes its background tab.
++		await restored.dispose();
+ 		assert.equal(rex(["block", "inspect", "-s", session, restored.identity.paneId]).status, 3);
+-		console.log("[rex-restore] real Pi: same native identity, original history sent once, background tab, duplicate rejected, both panes confirmed closed");
++		console.log("[rex-restore] real Pi: same native identity, original history sent once, background tab, duplicate rejected, aborted and finished read-only panes confirmed closed");
+ 	} finally {
+ 		for (const child of children) { await child.abort().catch(() => {}); await child.dispose().catch(() => {}); }
+ 		if (previous === undefined) delete process.env.PI_SUBAGENT_PI_BINARY; else process.env.PI_SUBAGENT_PI_BINARY = previous;
+-- 
+2.56.1
+
