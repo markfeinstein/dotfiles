@@ -111,17 +111,22 @@ const APPROVAL_FIELD_NAMES = new Set([
 // (Atlassian executeWrite's `name`). Nested `name` keys are field values.
 const TOP_LEVEL_APPROVAL_FIELD_NAMES = new Set(["name"]);
 
-function isApprovalField(key: string, depth: number): boolean {
-  const normalized = key.toLowerCase();
+function isApprovalField(path: readonly string[]): boolean {
+  const key = path.at(-1)?.toLowerCase() ?? "";
+  const parent = path.at(-2)?.toLowerCase();
   return (
-    APPROVAL_FIELD_NAMES.has(normalized) ||
-    (depth === 0 && TOP_LEVEL_APPROVAL_FIELD_NAMES.has(normalized))
+    APPROVAL_FIELD_NAMES.has(key) ||
+    (path.length === 1 && TOP_LEVEL_APPROVAL_FIELD_NAMES.has(key)) ||
+    (parent === "transition" && key === "id") ||
+    (parent === "targetstatus" && key === "name")
   );
 }
 const PRIVACY_SENSITIVE_TOOL_NAMES = new Set(["ha_get_camera_image"]);
 const BATCH_TOOL_NAME = "mcp_approve_batch";
 const MAX_BATCH_CALLS = 50;
 const MAX_BATCH_PURPOSE_LENGTH = 200;
+const MAX_CALL_ARGUMENT_BYTES = 16 * 1024;
+const MAX_BATCH_ARGUMENT_BYTES = 64 * 1024;
 const BATCH_LIFETIME_MS = 30 * 60 * 1000;
 const APPROVE_BATCH = "Approve batch";
 const STOPPED = "Decline and stop";
@@ -514,25 +519,25 @@ function renderApprovalValue(value: unknown): string | undefined {
   return;
 }
 
-export function collectApprovalFields(
+function collectApprovalFieldEntries(
   value: unknown,
-  prefix = "",
-  depth = 0,
-  result: string[] = [],
-): string[] {
-  if (depth > 4 || result.length >= MAX_APPROVAL_FIELDS || !isRecord(value))
+  prefix: string[] = [],
+  result: Array<{ path: string; rendered: string }> = [],
+): Array<{ path: string; rendered: string }> {
+  if (prefix.length > 4 || result.length >= MAX_APPROVAL_FIELDS || !isRecord(value))
     return result;
   for (const [key, entry] of Object.entries(value)) {
     if (result.length >= MAX_APPROVAL_FIELDS) break;
-    const path = prefix ? `${prefix}.${key}` : key;
-    const rendered = isApprovalField(key, depth)
-      ? renderApprovalValue(entry)
-      : undefined;
-    if (rendered !== undefined) result.push(`${path}: ${rendered}`);
-    else if (isRecord(entry))
-      collectApprovalFields(entry, path, depth + 1, result);
+    const path = [...prefix, key];
+    const rendered = isApprovalField(path) ? renderApprovalValue(entry) : undefined;
+    if (rendered !== undefined) result.push({ path: path.join("."), rendered });
+    else if (isRecord(entry)) collectApprovalFieldEntries(entry, path, result);
   }
   return result;
+}
+
+export function collectApprovalFields(value: unknown): string[] {
+  return collectApprovalFieldEntries(value).map(({ path, rendered }) => `${path}: ${rendered}`);
 }
 
 export function formatMcpApprovalSummary(label: string, args: unknown): string {
@@ -542,8 +547,11 @@ export function formatMcpApprovalSummary(label: string, args: unknown): string {
     : `${label}\nRequest scope:\n${fields.map((field) => `- ${field}`).join("\n")}\nOther argument values are hidden.`;
 }
 
-type BatchCall = { toolName: string; label: string; fields: string[] };
-type BatchGrant = { toolName: string; signature: string };
+type BatchMatch =
+  | { kind: "scope"; signature: string }
+  | { kind: "arguments"; json: string };
+type BatchGrant = { toolName: string; match: BatchMatch };
+type BatchCall = BatchGrant & { label: string; fields: string[] };
 type ToolInfo = { name: string; annotations?: ToolAnnotations };
 
 // A call's identity for batch approval: the same fields its prompt shows.
@@ -562,13 +570,100 @@ export function renderBatchScope(scope: unknown): string[] | undefined {
   for (const [path, value] of entries) {
     const segments = path.split(".");
     if (segments.some((segment) => !segment)) return;
-    const last = segments[segments.length - 1];
-    if (!isApprovalField(last, segments.length - 1)) return;
+    if (!isApprovalField(segments)) return;
     const rendered = renderApprovalValue(value);
     if (rendered === undefined) return;
     fields.push(`${path}: ${rendered}`);
   }
   return fields;
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (!isRecord(value)) return false;
+  const prototype: unknown = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}
+
+// Serialize only JSON values. Do not silently omit keys, coerce values, or
+// invoke getters/toJSON: the result is the identity of the approved payload.
+function canonicalArguments(value: unknown): { json: string; bytes: number } | { error: string } {
+  const invalid = { error: "arguments must be a plain JSON object with only JSON values." };
+  const tooLarge = { error: `arguments exceed the ${MAX_CALL_ARGUMENT_BYTES / 1024} KiB per-call limit.` };
+  const chunks: string[] = [];
+  const ancestors = new Set<object>();
+  let bytes = 0;
+  function append(text: string): boolean {
+    bytes += Buffer.byteLength(text);
+    if (bytes > MAX_CALL_ARGUMENT_BYTES) return false;
+    chunks.push(text);
+    return true;
+  }
+  function serialize(entry: unknown): boolean {
+    if (
+      entry === null || typeof entry === "string" || typeof entry === "boolean" ||
+      (typeof entry === "number" && Number.isFinite(entry))
+    ) return append(JSON.stringify(entry));
+    const array = Array.isArray(entry);
+    if ((!array && !isPlainObject(entry)) || ancestors.has(entry as object)) return false;
+    const object = entry as object;
+    ancestors.add(object);
+    const keys = Object.keys(object);
+    if (
+      Reflect.ownKeys(object).length !== keys.length + (array ? 1 : 0) ||
+      (array && keys.length !== entry.length)
+    ) return false;
+    if (!append(array ? "[" : "{")) return false;
+    if (!array) keys.sort();
+    for (const [index, key] of keys.entries()) {
+      if (array && key !== String(index)) return false;
+      const property = Object.getOwnPropertyDescriptor(object, key);
+      if (!property || !Object.hasOwn(property, "value")) return false;
+      if (index > 0 && !append(",")) return false;
+      if (!array && (!append(JSON.stringify(key)) || !append(":"))) return false;
+      if (!serialize(property.value)) return false;
+    }
+    ancestors.delete(object);
+    return append(array ? "]" : "}");
+  }
+  try {
+    if (isPlainObject(value) && serialize(value)) return { json: chunks.join(""), bytes };
+  } catch {
+    return invalid;
+  }
+  return bytes > MAX_CALL_ARGUMENT_BYTES ? tooLarge : invalid;
+}
+
+function escapeTerminalControls(value: string): string {
+  return value.replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/g, (character) =>
+    `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`,
+  );
+}
+
+// Relative paths keep nested data readable without repeating every ancestor.
+// Each quoted line is part of one string; newlines remain visible as line breaks.
+function renderExactArguments(json: string): string {
+  const lines: string[] = [];
+  function visit(value: unknown, path: string, depth: number): void {
+    const indent = "  ".repeat(Math.min(depth, 16));
+    if (typeof value === "string") {
+      lines.push(`${indent}${path}:`);
+      for (const line of value.split("\n"))
+        lines.push(`${indent}  ${escapeTerminalControls(JSON.stringify(line))}`);
+    } else if (Array.isArray(value) && value.length > 0) {
+      lines.push(`${indent}${path}: [`);
+      for (const [index, entry] of value.entries()) visit(entry, `[${index}]`, depth + 1);
+      lines.push(`${indent}]`);
+    } else if (isRecord(value) && Object.keys(value).length > 0) {
+      lines.push(`${indent}${path}: {`);
+      for (const [key, entry] of Object.entries(value))
+        visit(entry, escapeTerminalControls(JSON.stringify(key)), depth + 1);
+      lines.push(`${indent}}`);
+    } else {
+      lines.push(`${indent}${path}: ${JSON.stringify(value)}`);
+    }
+  }
+  visit(JSON.parse(json), "$", 2);
+  return lines.join("\n");
 }
 
 function batchIneligibility(
@@ -591,6 +686,7 @@ export function validateBatch(
   if (!Array.isArray(calls) || calls.length === 0 || calls.length > MAX_BATCH_CALLS)
     return { error: `List between 1 and ${MAX_BATCH_CALLS} calls.` };
   const checked: BatchCall[] = [];
+  let batchArgumentBytes = 0;
   for (const [index, entry] of calls.entries()) {
     const position = `Call ${index + 1}`;
     if (!isRecord(entry) || typeof entry.tool !== "string")
@@ -604,16 +700,31 @@ export function validateBatch(
       call.originalToolName,
     );
     if (reason) return { error: `${position}: ${entry.tool} ${reason}.` };
-    const fields = renderBatchScope(entry.scope);
-    if (!fields)
-      return {
-        error: `${position}: scope must give 1 to ${MAX_APPROVAL_FIELDS} fields the approval prompt shows (for example name, inputs.issueIdOrKey), with short plain values.`,
-      };
-    checked.push({
-      toolName: entry.tool,
-      label: `${call.serverName}/${call.originalToolName}`,
-      fields,
-    });
+    const hasScope = Object.hasOwn(entry, "scope");
+    const hasArguments = Object.hasOwn(entry, "arguments");
+    if (hasScope === hasArguments)
+      return { error: `${position}: provide exactly one of scope or arguments.` };
+    const label = `${call.serverName}/${call.originalToolName}`;
+    if (hasArguments) {
+      const exact = canonicalArguments(entry.arguments);
+      if ("error" in exact) return { error: `${position}: ${exact.error}` };
+      batchArgumentBytes += exact.bytes;
+      if (batchArgumentBytes > MAX_BATCH_ARGUMENT_BYTES)
+        return { error: `${position}: arguments exceed the ${MAX_BATCH_ARGUMENT_BYTES / 1024} KiB total batch limit.` };
+      checked.push({
+        toolName: entry.tool,
+        label,
+        fields: collectApprovalFields(JSON.parse(exact.json)),
+        match: { kind: "arguments", json: exact.json },
+      });
+    } else {
+      const fields = renderBatchScope(entry.scope);
+      if (!fields)
+        return {
+          error: `${position}: scope must give 1 to ${MAX_APPROVAL_FIELDS} fields the approval prompt shows (for example name, inputs.issueIdOrKey), with short plain values.`,
+        };
+      checked.push({ toolName: entry.tool, label, fields, match: { kind: "scope", signature: approvalSignature(fields) } });
+    }
   }
   return { calls: checked };
 }
@@ -849,12 +960,17 @@ export function registerMcpPermissions(
     if (grants.length === 0 || now() > batchExpiresAt) return false;
     if (batchIneligibility({ name: toolName, annotations }, originalToolName))
       return false;
-    const fields = collectApprovalFields(input);
-    if (fields.length === 0) return false;
-    const signature = approvalSignature(fields);
-    const index = grants.findIndex(
-      (grant) => grant.toolName === toolName && grant.signature === signature,
-    );
+    let exact: ReturnType<typeof canonicalArguments> | undefined;
+    let scope: string | undefined;
+    const index = grants.findIndex((grant) => {
+      if (grant.toolName !== toolName) return false;
+      if (grant.match.kind === "arguments") {
+        exact ??= canonicalArguments(input);
+        return "json" in exact && exact.json === grant.match.json;
+      }
+      scope ??= approvalSignature(collectApprovalFields(input));
+      return scope === grant.match.signature;
+    });
     if (index < 0) return false;
     grants.splice(index, 1);
     return true;
@@ -944,10 +1060,10 @@ export function registerMcpPermissions(
       name: BATCH_TOOL_NAME,
       label: "Approve MCP batch",
       description:
-        "Ask the user once to approve a list of MCP calls that would otherwise each prompt. Each listed call then runs once without asking, for 30 minutes, when its tool and the fields its approval prompt shows match the list exactly. Destructive, privacy-sensitive and unpinned-server calls cannot be batched. A new batch replaces any unused one.",
-      promptSnippet: "Ask the user once to approve a listed batch of MCP writes",
+        "Ask the user once to approve a list of MCP calls. For each call give either the complete arguments (recommended for otherwise hidden content such as comments, descriptions, or labels) or the scope fields its approval prompt shows. Each matching call runs once without asking, for 30 minutes. Destructive, privacy-sensitive and unpinned-server calls cannot be batched. A new batch replaces any unused one.",
+      promptSnippet: "Approve listed MCP writes; use exact arguments for otherwise hidden content",
       promptGuidelines: [
-        "Use mcp_approve_batch before running several MCP writes the user has already agreed to, listing each call's full tool name and, as scope, every field its approval prompt would show (such as name and inputs.issueIdOrKey) with the exact values the call will send. A call that is unlisted or differs still prompts.",
+        "Use mcp_approve_batch before running MCP writes the user has agreed to. List each full tool name and exactly one of arguments (the entire input; use this for approved comments, descriptions, labels or other otherwise hidden values) or scope (every field its prompt shows, such as inputs.issueIdOrKey or transition.id, with its value). An arguments grant matches the entire input, not just its scope fields.",
       ],
       parameters: {
         type: "object",
@@ -967,7 +1083,8 @@ export function registerMcpPermissions(
             items: {
               type: "object",
               additionalProperties: false,
-              required: ["tool", "scope"],
+              required: ["tool"],
+              oneOf: [{ required: ["scope"] }, { required: ["arguments"] }],
               properties: {
                 tool: {
                   type: "string",
@@ -976,8 +1093,13 @@ export function registerMcpPermissions(
                 scope: {
                   type: "object",
                   description:
-                    "Every field the call's approval prompt shows, by dotted path, with the exact value the call sends, for example {\"name\": \"editJiraIssue\", \"inputs.issueIdOrKey\": \"SWE-1\"}.",
-                  additionalProperties: { type: ["string", "number", "boolean"] },
+                    "Every field the call's approval prompt shows, by dotted path, with its short plain value, for example {\"name\": \"editJiraIssue\", \"inputs.issueIdOrKey\": \"SWE-1\"}.",
+                  additionalProperties: true,
+                },
+                arguments: {
+                  type: "object",
+                  description: "Complete JSON arguments as sent to the tool, shown in full and matched exactly (16 KiB per call, 64 KiB per batch).",
+                  additionalProperties: true,
                 },
               },
             },
@@ -993,26 +1115,27 @@ export function registerMcpPermissions(
         const expiresAt = now() + BATCH_LIFETIME_MS;
         const until = new Date(expiresAt).toTimeString().slice(0, 5);
         const purpose = plainText(String(input.purpose ?? ""), MAX_BATCH_PURPOSE_LENGTH);
-        const list = checked.calls
-          .map((call, index) => `${index + 1}. ${call.label}: ${call.fields.join(", ")}`)
-          .join("\n");
+        const list = checked.calls.map((call, index) => {
+          const fields = call.fields.length ? call.fields.join(", ") : "(none)";
+          const scope = `${index + 1}. ${escapeTerminalControls(call.label)}\n  Scope: ${escapeTerminalControls(fields).replace(/\n/g, "\\n")}`;
+          return call.match.kind === "arguments"
+            ? `${scope}\n  Exact arguments (quoted lines preserve string line breaks):\n${renderExactArguments(call.match.json)}`
+            : `${scope}\n  Other argument values are hidden and not matched.`;
+        }).join("\n");
         const selection = await askInTurn(
           ctx,
           `Approve ${checked.calls.length} MCP calls as one batch?`,
-          `Purpose: ${purpose}\n${list}\nEach listed call runs once without asking again until ${until}. Other argument values are hidden. Any other call still asks.`,
+          `Purpose: ${escapeTerminalControls(purpose)}\n${list}\nEach matching call runs once without asking again until ${until}.`,
           [APPROVE_BATCH, "Deny"],
         );
         if (selection !== APPROVE_BATCH) {
           batchGrants = [];
           return textResult("The user denied the batch; nothing was approved.");
         }
-        batchGrants = checked.calls.map((call) => ({
-          toolName: call.toolName,
-          signature: approvalSignature(call.fields),
-        }));
+        batchGrants = checked.calls.map(({ toolName, match }) => ({ toolName, match }));
         batchExpiresAt = expiresAt;
         return textResult(
-          `Approved ${checked.calls.length} calls, each once, until ${until}. Send each with exactly the listed values; a call that differs still asks.`,
+          `Approved ${checked.calls.length} calls, each once, until ${until}. Send each with exactly the approved arguments or scope, as listed.`,
         );
       },
     });

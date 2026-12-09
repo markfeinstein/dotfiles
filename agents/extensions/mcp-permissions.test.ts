@@ -535,6 +535,122 @@ test("a call whose prompt fields differ from the list still asks", async () => {
   }
 });
 
+test("an arguments grant matches only the same tool and canonically equal JSON, once", async () => {
+  const other = "mcp__docs__otherWrite";
+  const gate = await batchHarness([{ name: EDIT }, { name: other }]);
+  try {
+    const original = {
+      ...editOf("SWE-1"),
+      inputs: { issueIdOrKey: "SWE-1", fields: { labels: ["x", "y"], description: "Draft" } },
+    };
+    const reordered = {
+      inputs: { fields: { description: "Draft", labels: ["x", "y"] }, issueIdOrKey: "SWE-1" },
+      cloudId: "c",
+      name: "editJiraIssue",
+    };
+    assert.equal((await gate.approve([{ tool: EDIT, arguments: original }])).isError, false);
+    assert.equal((await gate.call(other, reordered)).prompted, true, "different tool");
+    assert.equal((await gate.call(EDIT, {
+      ...reordered,
+      inputs: { ...reordered.inputs, fields: { ...reordered.inputs.fields, description: "Changed" } },
+    })).prompted, true, "changed hidden value");
+    assert.equal((await gate.call(EDIT, {
+      ...reordered,
+      inputs: { ...reordered.inputs, fields: { ...reordered.inputs.fields, labels: ["y", "x"] } },
+    })).prompted, true, "different array order");
+    assert.deepEqual(await gate.call(EDIT, reordered), { blocked: false, prompted: false });
+    assert.equal((await gate.call(EDIT, reordered)).prompted, true, "used once");
+  } finally {
+    gate.cleanup();
+  }
+});
+
+test("an arguments grant with no scope fields expires", async () => {
+  const gate = await batchHarness([{ name: EDIT }]);
+  try {
+    const args = { commentBody: "Approved comment" };
+    assert.equal((await gate.approve([{ tool: EDIT, arguments: args }])).isError, false);
+    assert.deepEqual(await gate.call(EDIT, args), { blocked: false, prompted: false });
+    assert.equal((await gate.approve([{ tool: EDIT, arguments: args }])).isError, false);
+    gate.advance(31 * 60 * 1000);
+    assert.equal((await gate.call(EDIT, args)).prompted, true, "expired");
+  } finally {
+    gate.cleanup();
+  }
+});
+
+test("batch entries require one approval mode and size-limited plain JSON arguments", async () => {
+  const gate = await batchHarness([{ name: EDIT }]);
+  try {
+    const cyclic: Record<string, unknown> = {};
+    cyclic.self = cyclic;
+    const argsEntry = (args: unknown) => ({ tool: EDIT, arguments: args });
+    const cases: Array<[unknown, RegExp]> = [
+      [[{ tool: EDIT }], /exactly one of scope or arguments/],
+      [[{ ...argsEntry({}), scope: scopeOf("SWE-1") }], /exactly one of scope or arguments/],
+      ...[[], null, new Date(0), { invalid: undefined }, { invalid: [NaN] }, cyclic]
+        .map((args): [unknown, RegExp] => [[argsEntry(args)], /plain JSON object/]),
+      [[argsEntry({ body: "é".repeat(8192) })], /16 KiB per-call limit/],
+      [Array.from({ length: 5 }, () => argsEntry({ body: "a".repeat(14 * 1024) })), /64 KiB total batch limit/],
+    ];
+    for (const [calls, message] of cases) {
+      const result = await gate.approve(calls);
+      assert.equal(result.isError, true);
+      assert.match(result.text, message);
+    }
+    assert.deepEqual(gate.prompts, [], "invalid batches never prompt");
+  } finally {
+    gate.cleanup();
+  }
+});
+
+test("the exact batch prompt displays scope and multiline arguments without terminal controls", async () => {
+  const gate = await batchHarness([{ name: EDIT }]);
+  try {
+    const args = {
+      name: "addOrEditJiraIssueComment",
+      issueIdOrKey: "SWE-1",
+      commentBody: "line one\nline two\u001b[31m\r\u0085\u009b",
+      "label\u009f": "private",
+    };
+    assert.equal((await gate.approve([{ tool: EDIT, arguments: args }])).isError, false);
+    const prompt = gate.prompts[0];
+    assert.match(prompt, /docs\/executeWrite\n  Scope: [^\n]*issueIdOrKey: "SWE-1"/);
+    assert.match(prompt, /"commentBody":\n {8}"line one"\n {8}"line two\\u001b\[31m\\r\\u0085\\u009b"/);
+    assert.match(prompt, /"label\\u009f"/);
+    assert.doesNotMatch(prompt, /[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/);
+    assert.equal((await gate.call(EDIT, args)).prompted, false, "rendering does not alter the grant");
+  } finally {
+    gate.cleanup();
+  }
+});
+
+test("transition.id, targetStatus.name and transitionid are shown and support scope grants", async () => {
+  const gate = await batchHarness([{ name: EDIT }]);
+  try {
+    const args = {
+      transition: { id: "31" },
+      inputs: { TARGETSTATUS: { Name: "Done" } },
+      transitionid: 31,
+      issue: { id: "not a transition" },
+    };
+    const summary = formatMcpApprovalSummary("docs/executeWrite", args);
+    assert.match(summary, /- transition\.id: "31"/);
+    assert.match(summary, /- inputs\.TARGETSTATUS\.Name: "Done"/);
+    assert.match(summary, /- transitionid: 31/);
+    assert.doesNotMatch(summary, /issue\.id/);
+    const approval = await gate.approve([{ tool: EDIT, scope: {
+      "transition.id": "31", "inputs.TARGETSTATUS.Name": "Done", transitionid: 31,
+    } }]);
+    assert.equal(approval.isError, false);
+    assert.match(gate.prompts[0], /transition\.id: "31"/);
+    assert.equal((await gate.call(EDIT, { ...args, transition: { id: "41" } })).prompted, true);
+    assert.deepEqual(await gate.call(EDIT, args), { blocked: false, prompted: false });
+  } finally {
+    gate.cleanup();
+  }
+});
+
 test("batch grants expire, reset with the session, and vanish when a batch is denied", async () => {
   const gate = await batchHarness([{ name: EDIT }]);
   try {
