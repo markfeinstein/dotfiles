@@ -431,6 +431,7 @@ in
         ".pi/agent/prompts/review-only.md".source = agentsRoot + "/prompts/review-only.md";
         ".pi/agent/prompts/ship.md".source = agentsRoot + "/prompts/ship.md";
         ".pi/agent/prompts/handoff.md".source = agentsRoot + "/prompts/handoff.md";
+        ".pi/agent/prompts/vault-review.md".source = agentsRoot + "/prompts/vault-review.md";
         ".config/rpiv-todo/config.json".text = builtins.toJSON {
           maxWidgetLines = 8;
           guidance = {
