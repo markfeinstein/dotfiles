@@ -68,8 +68,10 @@
 
 ## Daily Notes
 
-- When adding a daily-note Log entry, insert it in time order using the source
-  event time when available, otherwise the session time. When
+- Before adding a daily-note Log entry, reread the note and merge the update
+  into an entry on the same PR or ticket within 30 minutes of the event. If
+  none exists, insert the new entry in time order using the source event time
+  when available, otherwise the session time. When
   `~/.agents/skills/daily-note/SKILL.md` applies to the target vault, follow its
   `references/format.md` Log rules.
 
