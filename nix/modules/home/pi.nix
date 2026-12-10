@@ -44,6 +44,7 @@ let
     "coordinator-workflow"
     "pull-request-workflow"
     "human-writing"
+    "diagnosing"
   ];
   selectedSkills = lib.unique (commonSkills ++ cfg.skills);
   selectedSkillFiles = lib.concatMap (
