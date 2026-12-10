@@ -65,6 +65,8 @@ decision that blocks progress.
      [Review and security](references/review-and-security.md).
    - Evaluate or make improvement claims: read
      [Evaluation](references/evaluation.md).
+   - Write, tighten or review sentences, descriptions or link conditions:
+     read [Wording](references/wording.md).
 6. **Validate proportionately.** Check frontmatter, local links, exact resources,
    target-client discovery, explicit activation, representative tasks, and
    negative boundaries. Run bundled code only after its trust and execution
