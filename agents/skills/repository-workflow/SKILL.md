@@ -43,6 +43,12 @@ cleanup. Push, activation, and deployment always need an explicit request.
 4. **Plan and seed commits.** Order independently reviewable concerns and choose
    a Conventional Commit subject for each. Create an empty seed commit with
    `--allow-empty` before editing that concern; never deliver an empty seed.
+   If one concern touches only files no other concern does (a script and its
+   tests beside prose edits), running it in parallel would save real time, and
+   the instructions allow delegation, the coordinating session gives it to one
+   delegated writer in its own worktree and brings its commits into the task
+   branch; otherwise it stays local. Concerns that edit the same files stay
+   with one writer, and a delegated writer never splits its task further.
 5. **Implement one concern at a time.** Keep its code, tests, documentation, and
    generated artifacts together. Stage exact hunks, or a whole file only when
    every change belongs to the concern, and amend them into the seed. Run focused
