@@ -57,7 +57,18 @@ cleanup. Push, activation, and deployment always need an explicit request.
    from the recorded base. In Worktrunk repositories, prefer
    `wt -C SOURCE_WORKTREE step diff TARGET_BRANCH` for the net integration diff.
    Run the smallest final checks that cover changed behavior, broadening only for
-   failures or unresolved risk.
+   failures or unresolved risk. When the series changes what agents are told
+   to do (skills, prompts, `AGENTS.md`, global instructions; not typo or
+   formatting fixes) or more than about 150 lines of non-generated code, also
+   get one independent review before integration, if the harness can run a
+   separate agent and the instructions allow delegation: an author's own diff
+   read misses inconsistencies a second reader catches, and tests rarely check
+   prose. Use the instructions' reviewer routing for the artifact's author
+   where one exists. Give the reviewer the base, range, intent and the diff
+   itself (inline or a file path), since it may not be able to run Git. Fold
+   findings that hold up into task commits. Report the verdict, or why the
+   review was skipped. A delegated writer reports the need instead of
+   launching the review.
 8. **Enforce committed completion.** Delivery requires a focused series, no
    temporary seeds or fixups, every task-owned change committed, and a clean task
    worktree. Otherwise report the work as blocked or partial.
