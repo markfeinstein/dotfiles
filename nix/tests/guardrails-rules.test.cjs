@@ -368,6 +368,48 @@ test("unrelated rules are unchanged", () => {
   assert.deepEqual(matchingRules("gh pr view 1"), []);
 });
 
+const ACLI = "Atlassian CLI command outside read-only allow-list";
+
+test("Atlassian CLI writes are gated", () => {
+  for (const command of [
+    "acli jira workitem link delete --id 213114 --yes",
+    "/etc/profiles/per-user/u/bin/acli jira workitem link delete --id 1 --yes",
+    "acli jira workitem create --summary 'view the list' --project PROJ",
+    "acli jira workitem edit --key PROJ-1 --summary x",
+    "acli jira workitem transition --key PROJ-1 --status Done",
+    "acli jira workitem comment create --key PROJ-1 --body 'list it'",
+    "acli jira workitem link create --out PROJ-1 --in PROJ-2 --type Blocks",
+    "acli jira sprint update --id 1 --name x",
+    "acli jira auth login --web",
+    "acli jira workitem delete PROJ-1",
+    "acli jira workitem search --jql 'x' | xargs -n1 acli jira workitem delete --key",
+    "timeout 60 acli jira workitem link delete --id 1 --yes </dev/null",
+    "acli rovodev run",
+  ]) {
+    assert.ok(matchingRules(command).includes(ACLI), command);
+  }
+});
+
+test("Atlassian CLI reads and help are not gated", () => {
+  for (const command of [
+    "acli jira auth status",
+    "acli jira workitem view PROJ-1 --json",
+    "acli jira workitem search --jql 'project = PROJ AND status = Done' --json",
+    "acli jira workitem link list --key PROJ-1 --json",
+    "acli jira workitem link type",
+    "acli jira board list-sprints --id 1",
+    "acli jira filter get-columns --id 1",
+    "acli jira workitem comment visibility --group",
+    "acli jira workitem link delete --help",
+    "acli --version",
+    "timeout 30 acli jira auth status </dev/null",
+    "acli jira workitem link list --key PROJ-1 | grep delete",
+    "grep -n acli notes.md",
+  ]) {
+    assert.ok(!matchingRules(command).includes(ACLI), command);
+  }
+});
+
 // The generated config has no `version`, so pi-guardrails' v0 migration sets
 // `regex: true` on every pattern that lacks a `regex` key. A plain keyword
 // then becomes a substring regex and skips the structural matcher, so

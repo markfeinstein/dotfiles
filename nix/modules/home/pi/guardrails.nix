@@ -36,6 +36,9 @@ let
   wrapperArg = ''(?:-[^\s;&|]+|[A-Za-z_][A-Za-z0-9_]*=[^\s;&|]*|[0-9.]+[smhd]?|\{\})'';
   privilegedWrapper = ''(?:${start}(?:xargs|timeout|env|nice|nohup|time|command|exec|stdbuf)(?:\s+${wrapperArg})*\s+|\s-exec(?:dir)?\s+|(?<=\b(?:(?:ba|z|da|k)?sh\s+-[A-Za-z]*c|eval)\s+)["'])(?:sudo|doas|pkexec)${end}'';
   rmRecursiveForce = ''(?=${rest}\s(?:-[A-Za-z]*[rR][A-Za-z]*|--recursive)${end})(?=${rest}\s(?:-[A-Za-z]*f[A-Za-z]*|--force)${end})'';
+  # Atlassian CLI subcommands that only read: the last word of the command
+  # path (`acli jira workitem link list`) must be one of these.
+  acliReadVerb = "(?:view|search|list(?:-[a-z-]+)?|get(?:-[a-z-]+)?|status|type|visibility)";
   # A copy or sync whose destination (a later argument) is a bucket URL.
   copyTo = scheme: ''(?:cp|sync|rsync)(?:\s+-\S+)*\s+[^\s;&|]+(?:\s+[^\s;&|]+)*?\s+${scheme}'';
   infraRules = [
@@ -158,6 +161,14 @@ in
           regex = true;
           description = "GitHub GraphQL API call with possible mutation";
         }
+      ]
+      # Atlassian CLI writes (Jira issue links and anything else the Atlassian
+      # MCP server lacks) run outside the MCP permission gate. Gate every acli
+      # command whose last command word is not a read: the word before the first
+      # flag, positional argument (an issue key) or the end of the command,
+      # whether acli is called by name or by path.
+      ++ [
+        (rule ''${start}(?:[^\s;&|(){}'"]*/)?acli(?=\s)(?!${rest}\s(?:--help|-h|--version)${end})(?=(?:\s+[a-z][a-z0-9-]*)*?\s+(?!${acliReadVerb}${end})[a-z][a-z0-9-]*(?:\s+[^a-z\s]|\s*(?:[;&|)\n]|$)))'' "Atlassian CLI command outside read-only allow-list")
       ]
       # Backstops for the global agent rules: never force-push, delete a remote
       # ref, hard-reset, destructively clean, force-delete branches, drop
