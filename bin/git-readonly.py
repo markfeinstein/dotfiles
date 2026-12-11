@@ -7,6 +7,8 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
+from pathlib import Path
 from typing import NoReturn
 
 VERSION = "3"
@@ -23,7 +25,9 @@ GREP_ATTACHED_VALUE_OPTIONS = "efABCm"
 DIFF_COMMANDS = {"diff", "log", "show"}
 GENERIC_READ_COMMANDS = {
     "blame",
+    "check-attr",
     "check-ignore",
+    "cherry",
     "describe",
     "diff",
     "diff-files",
@@ -119,9 +123,9 @@ Global options: --no-pager, -C DIR, --git-dir DIR (or --git-dir=DIR). --help and
 --version are accepted before COMMAND.
 
 Allowed commands:
-  blame check-ignore describe diff diff-files diff-index diff-tree for-each-ref
-  grep log ls-files ls-tree merge-base name-rev rev-list rev-parse show
-  show-ref status          any arguments except the blocked options below
+  blame check-attr check-ignore cherry describe diff diff-files diff-index
+  diff-tree for-each-ref grep log ls-files ls-tree merge-base name-rev rev-list
+  rev-parse show show-ref status  any arguments except the blocked options below
   branch                   list only: bare, or with --list/-l, -a, -r, --contains,
                            --merged, --no-merged, --points-at, --format,
                            --no-contains, --show-current; -v, -vv and --verbose
@@ -140,6 +144,10 @@ Allowed commands:
   reflog                   bare, show, or exists REF
   remote                   bare, -v, or get-url NAME
   stash                    list or show
+  merge-tree               writes only to a temporary object store; resulting
+                           new object IDs cannot be read after the command exits.
+                           Repositories with external merge drivers or filters
+                           are refused.
   ls-remote                REMOTE [PATTERN...], where REMOTE is a configured remote
                            name, not a URL; options --heads/-h, --branches/-b,
                            --tags/-t, --refs, --symref, --quiet/-q, --exit-code,
@@ -152,12 +160,13 @@ Allowed commands:
   tag                      list only (--list/-l, --contains, --merged, ...)
   worktree                 list
 
-Blocked: fetch (writes refs and objects), merge-tree (writes objects), and every other
-command. Blocked options: --ext-diff, --open-files-in-pager, --output, --paginate,
+Blocked: fetch (writes refs and objects) and every other command.
+Blocked options: --ext-diff, --open-files-in-pager, --output, --paginate,
 --textconv, and for grep every short -O form (-O, -Ocmd, -O cmd, -nOcmd), which runs
 a pager command (diff, log and show may still use -O<orderfile>). Arguments may not contain NUL, newline, CR, backtick, $( , ; or &.
-Arguments are passed to Git as an argv list without a shell, so | < > are allowed
-(regexes, --format=%an <%ae>). Hooks, fsmonitor and pagers are disabled.
+Arguments are passed to Git as an argv list without a shell, so | < > and quoted
+brackets are allowed (regexes, --format=%an <%ae>, --grep='[TAG]').
+Hooks, fsmonitor and pagers are disabled.
 """
 
 
@@ -294,13 +303,48 @@ def ls_remote_config_args() -> list[str]:
     return [arg for override in overrides for arg in ("-c", override)]
 
 
+def merge_tree(git_args: list[str], args: list[str], env: dict[str, str]) -> int:
+    # An isolated object store does not prevent a configured driver or filter
+    # from running external commands during a merge or renormalization.
+    external = subprocess.run(
+        [*git_args, "config", "--get-regexp", r"^(merge\..*\.driver|filter\..*\.(clean|smudge|process))$"],
+        env=env,
+        check=False,
+        stdout=subprocess.DEVNULL,
+    )
+    if external.returncode == 0:
+        fail("merge-tree does not allow configured external merge drivers or filters")
+    if external.returncode != 1:
+        return external.returncode
+
+    objects = subprocess.run(
+        [*git_args, "rev-parse", "--path-format=absolute", "--git-path", "objects"],
+        env=env,
+        check=False,
+        stdout=subprocess.PIPE,
+    )
+    if objects.returncode != 0:
+        return objects.returncode
+    alternate = objects.stdout.removesuffix(b"\n")
+    if b"\n" in alternate or b"\r" in alternate:
+        fail("merge-tree cannot use a Git object directory containing a line break")
+
+    with tempfile.TemporaryDirectory(prefix="git-readonly-objects-") as temp:
+        info = Path(temp) / "info"
+        info.mkdir()
+        (info / "alternates").write_bytes(alternate + b"\n")
+        return subprocess.run(
+            [*git_args, "merge-tree", *args], env={**env, "GIT_OBJECT_DIRECTORY": temp}, check=False
+        ).returncode
+
+
 def validate_subcommand(command: str, args: list[str]) -> None:
     for value in args:
         reject_unsafe_token(value)
     if command == "grep":
         reject_grep_pager_option(args)
 
-    if command in GENERIC_READ_COMMANDS:
+    if command in GENERIC_READ_COMMANDS or command == "merge-tree":
         return
     if command == "branch":
         rest = [value for value in args if value not in BRANCH_VERBOSE_OPTIONS]
@@ -416,6 +460,9 @@ def main() -> int:
         GIT_PAGER="cat",
         GIT_TERMINAL_PROMPT="0",
     )
+
+    if command == "merge-tree":
+        return merge_tree(git_args, command_args, env)
 
     if remote is not None:
         # Only a configured remote name: a URL argument would bypass the overrides below.
