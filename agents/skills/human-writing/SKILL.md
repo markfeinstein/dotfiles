@@ -19,6 +19,8 @@ user's requested format, the recipient's needs, and technical accuracy win.
   plain topic sentence instead.
 - End with a direct question or next step when one is needed; a completed
   update can end with its result. No sign-off unless requested.
+- In chat, leave out a summary line, headings, and ticket numbers unless the
+  reader needs them.
 
 ## Words
 
@@ -51,6 +53,15 @@ Keep every fact and number. Cut formality, not information.
   topics that belong to someone else or to another task.
 - Don't name the user as owner of their own ticket or work; it's already
   theirs.
+
+## PR Reviews
+
+- Say what needs changing, not how to apply it or what the author's plan is.
+- Resolve threads without a "Thanks" reply.
+- Don't mention inline comments in the review body.
+- Never add an AI-assistant line.
+- Leave the approval body empty unless you have something to say. Don't recap
+  the PR.
 
 ## Process
 
