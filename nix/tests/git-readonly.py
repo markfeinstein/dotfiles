@@ -55,8 +55,9 @@ with tempfile.TemporaryDirectory() as tmp:
     repo.mkdir()
     raw_git(repo, "init", "-q", "-b", "main", env=env)
     (repo / "tracked.txt").write_text("alpha\n")
-    raw_git(repo, "add", "tracked.txt", env=env)
-    raw_git(repo, "commit", "-q", "-m", "first", env=env)
+    (repo / ".gitattributes").write_text("*.txt text\n")
+    raw_git(repo, "add", ".gitattributes", "tracked.txt", env=env)
+    raw_git(repo, "commit", "-q", "-m", "[TAG] first", env=env)
     (repo / "tracked.txt").write_text("alpha\nbeta\n")
     raw_git(repo, "commit", "-q", "-a", "-m", "second", env=env)
     raw_git(repo, "branch", "feature/one", env=env)
@@ -93,6 +94,9 @@ with tempfile.TemporaryDirectory() as tmp:
         ["rev-list", "--count", "HEAD"],
         ["rev-list", "--left-right", "--count", "main...origin/main"],
         ["rev-list", "--reverse", "HEAD~1..HEAD"],
+        ["check-attr", "text", "--", "tracked.txt"],
+        ["cherry", "-v", "HEAD~1", "HEAD"],
+        ["log", "--fixed-strings", "--grep=[TAG]", "--format=%s"],
         ["config", "--get", "test.key"],
         ["config", "--get-all", "test.multi"],
         ["config", "--get-regexp", "^test\\."],
@@ -239,7 +243,7 @@ with tempfile.TemporaryDirectory() as tmp:
         ["ls-remote", "--get-url", "origin"],
         ["ls-remote", "extremote"],
         ["ls-remote", "sneaky"],
-        ["merge-tree", "--write-tree", "HEAD", "feature/one"],
+        ["merge-tree", "--output=out.txt", "HEAD", "feature/one"],
         ["log", "--output=out.txt"],
         ["log", "-1", "--format=%an;%ae"],
         ["log", "-1", "--format=%an&%ae"],
@@ -276,7 +280,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
     expect(
         "ls-tree -r --name-only lists committed paths",
-        output(["ls-tree", "-r", "--name-only", "HEAD"]) == "tracked.txt\n",
+        output(["ls-tree", "-r", "--name-only", "HEAD"]) == ".gitattributes\ntracked.txt\n",
     )
     expect("show REV:PATH prints the blob", output(["show", "HEAD:tracked.txt"]) == "alpha\nbeta\n")
     expect("config --get returns the local value", output(["config", "--get", "test.key"]) == "value\n")
@@ -296,6 +300,13 @@ with tempfile.TemporaryDirectory() as tmp:
         "alias.worktrunk status" in output(["config", "--get-regexp", "worktrunk|nomatch"]),
     )
     expect("rev-list --count counts commits", output(["rev-list", "--count", "HEAD"]) == "2\n")
+    expect("check-attr reads .gitattributes", output(["check-attr", "text", "--", "tracked.txt"]) == "tracked.txt: text: set\n")
+    expect("cherry lists the unapplied commit", output(["cherry", "-v", "HEAD~1", "HEAD"]) == f"+ {head} second\n")
+    # The shell removes quotes from --grep='[TAG]' before passing argv.
+    expect(
+        "log keeps brackets inside --grep",
+        output(["log", "--fixed-strings", "--grep=[TAG]", "--format=%s"]) == "[TAG] first\n",
+    )
     expect("branch -v shows subjects", "second" in output(["branch", "-v"]))
     expect("branch -vv lists branches", "feature/one" in output(["branch", "-vv"]))
     expect("cat-file -t prints the type", output(["cat-file", "-t", head]) == "commit\n")
@@ -320,6 +331,54 @@ with tempfile.TemporaryDirectory() as tmp:
     expect("--git-dir=DIR is accepted", git_dir_equals.returncode == 0 and git_dir_equals.stdout == "2\n", git_dir_equals.stderr)
     git_dir_config = run(["--git-dir", str(git_dir), "config", "--get", "test.key"], env)
     expect("--git-dir DIR reads config", git_dir_config.stdout == "value\n", git_dir_config.stderr)
+
+    linked = root / "linked worktree"
+    raw_git(repo, "worktree", "add", "-q", "-b", "side", str(linked), "HEAD~1", env=env)
+    (linked / "side.txt").write_text("side\n")
+    raw_git(linked, "add", "side.txt", env=env)
+    raw_git(linked, "commit", "-q", "-m", "side", env=env)
+    # A branch that edits tracked.txt differently from main, built with plumbing
+    # so neither worktree changes.
+    clash_file = root / "clash.txt"
+    clash_file.write_text("alpha\ngamma\n")
+    index_env = {**env, "GIT_INDEX_FILE": str(root / "clash.index")}
+    raw_git(repo, "read-tree", "HEAD~1", env=index_env)
+    clash_blob = raw_git(repo, "hash-object", "-w", str(clash_file), env=env).strip()
+    raw_git(repo, "update-index", "--cacheinfo", f"100644,{clash_blob},tracked.txt", env=index_env)
+    clash_tree = raw_git(repo, "write-tree", env=index_env).strip()
+    clash_commit = raw_git(repo, "commit-tree", clash_tree, "-p", "HEAD~1", "-m", "clash", env=env).strip()
+    raw_git(repo, "branch", "clash", clash_commit, env=env)
+    before_merge = snapshot(linked, env)
+    before_objects = sorted((git_dir / "objects").rglob("*"))
+    merge_env = {**env, "TMPDIR": str(root)}
+    merge = run(["-C", str(linked), "merge-tree", "--write-tree", "main", "side"], merge_env)
+    tree = merge.stdout.strip()
+    expect("merge-tree creates a new tree using the common object store", merge.returncode == 0 and bool(tree), merge.stderr)
+    if tree:
+        retained = run(["-C", str(repo), "cat-file", "-e", tree], env)
+        expect("merge-tree result is absent from the repository", retained.returncode == 1)
+    expect("merge-tree leaves the shared objects unchanged", sorted((git_dir / "objects").rglob("*")) == before_objects)
+    expect("merge-tree leaves refs, config and worktree unchanged", snapshot(linked, env) == before_merge)
+    expect("merge-tree removes the temporary object store", not list(root.glob("git-readonly-objects-*")))
+
+    conflict = run(["-C", str(linked), "merge-tree", "--write-tree", "main", "clash"], merge_env)
+    expect("merge-tree reports a conflicting merge", conflict.returncode == 1, conflict.stderr)
+    expect("conflicting merge-tree leaves the shared objects unchanged", sorted((git_dir / "objects").rglob("*")) == before_objects)
+    expect("conflicting merge-tree leaves refs, config and worktree unchanged", snapshot(linked, env) == before_merge)
+    expect("conflicting merge-tree removes the temporary object store", not list(root.glob("git-readonly-objects-*")))
+
+    for key in ("merge.custom.driver", "filter.custom.clean", "filter.custom.process"):
+        raw_git(repo, "config", "--local", key, f"touch {marker}", env=env)
+        guarded = run(["-C", str(linked), "merge-tree", "--write-tree", "main", "side"], env)
+        expect(f"merge-tree refuses {key}", guarded.returncode == REJECTED, guarded.stderr)
+        raw_git(repo, "config", "--local", "--unset", key, env=env)
+    included = root / "drivers.inc"
+    included.write_text(f'[merge "custom"]\n\tdriver = touch {marker}\n')
+    raw_git(repo, "config", "--local", "include.path", str(included), env=env)
+    guarded = run(["-C", str(linked), "merge-tree", "--write-tree", "main", "side"], env)
+    expect("merge-tree refuses a driver from an included config", guarded.returncode == REJECTED, guarded.stderr)
+    raw_git(repo, "config", "--local", "--unset", "include.path", env=env)
+    expect("merge-tree never runs a configured driver or filter", not marker.exists())
 
     for argv in (["--help"], ["-C", str(repo), "--help"], ["--no-pager", "--help"], ["--git-dir", str(git_dir), "--help"]):
         result = run(argv, env)
