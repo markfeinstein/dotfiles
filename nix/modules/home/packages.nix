@@ -28,6 +28,7 @@ in
     pkgs.markdownlint-cli
     pkgs.opencode
     pkgs.openssl
+    pkgs.shellcheck
     pkgs.tokei
     pkgs.tree
     pkgs.wget
