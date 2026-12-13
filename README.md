@@ -391,7 +391,10 @@ picks a project, asks for a branch, creates the worktree with `git-project
 worktree`, and opens it. Worktree paths and branch names appear on every
 connected Rex app.
 
-<kbd>Cmd</kbd>+<kbd>L</kbd> lists the HTTP(S) links in the focused pane's newest
+<kbd>Cmd</kbd>+<kbd>S</kbd> or <kbd>Cmd</kbd>+<kbd>K</kbd> opens Rex's native
+session switcher. <kbd>Cmd</kbd>+<kbd>L</kbd> returns to the previous session.
+
+<kbd>Cmd</kbd>+<kbd>U</kbd> lists the HTTP(S) links in the focused pane's newest
 20,000 lines, newest first, including clickable terminal links, and opens the
 one you choose; <kbd>Ctrl</kbd>+<kbd>Space</kbd> then <kbd>Y</kbd> copies it instead.
 Rex's palette has a fixed width, so rows drop `https://` and `www.` and cut long

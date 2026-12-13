@@ -16,6 +16,9 @@ dofile("rex/modules/bindings.lua")({
 })
 
 assert(bindings["cmd+`"].action == "toggle_scratch_terminal")
+assert(bindings["cmd+s"].action == "session.switch")
+assert(bindings["cmd+k"].action == "session.switch")
+assert(bindings["cmd+l"].action == "session.previous")
 for index = 1, 9 do
   local digit = "[Digit" .. index .. "]"
   assert(bindings["cmd+" .. digit] == nil, "Leave Cmd+" .. digit .. " to Rex for tab hints")
