@@ -141,7 +141,9 @@ Allowed commands:
                            Global and system config are hidden, so they never
                            appear in the output.
   count-objects            -v and -H only
-  reflog                   bare, show, or exists REF
+  reflog                   bare, show, or exists REF; other forms (-5 main,
+                           main) run as reflog show. expire, delete, drop
+                           and write are rejected.
   remote                   bare, -v, or get-url NAME
   stash                    list or show
   merge-tree               writes only to a temporary object store; resulting
@@ -184,6 +186,10 @@ SAFETY_CONFIG_ARGS = (
     "-c",
     "pager.log=false",
 )
+
+
+# Every reflog subcommand Git knows; this wrapper allows only show and exists.
+REFLOG_SUBCOMMANDS = {"show", "list", "exists", "expire", "delete", "drop", "write"}
 
 
 def fail(message: str) -> NoReturn:
@@ -385,7 +391,10 @@ def validate_subcommand(command: str, args: list[str]) -> None:
             return
         if args[0] == "exists" and len(args) == 2 and not args[1].startswith("-"):
             return
-        fail("reflog is limited to show and exists")
+        if args[0] in REFLOG_SUBCOMMANDS:
+            fail("reflog is limited to show and exists")
+        # Any other first word is an option or ref; main() runs it as `reflog show`.
+        return
     if command == "stash" and args and args[0] in {"list", "show"}:
         return
     if command == "ls-remote":
@@ -438,6 +447,12 @@ def main() -> int:
     command, command_args = args[0], args[1:]
     reject_unsafe_token(command)
     validate_subcommand(command, command_args)
+    if command == "reflog" and command_args[:1] != ["exists"]:
+        # Git reads `reflog -5 main` as `reflog show`; say so explicitly so a
+        # future subcommand named like a ref can never run. `reflog show` takes
+        # log options, so it gets the same diff guards as log.
+        rest = command_args[1:] if command_args[:1] == ["show"] else command_args
+        command_args = ["show", "--no-ext-diff", "--no-textconv", *rest]
 
     git_args = ["git"]
     if command != "config":

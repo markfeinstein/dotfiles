@@ -148,6 +148,9 @@ with tempfile.TemporaryDirectory() as tmp:
         ["reflog"],
         ["reflog", "show"],
         ["reflog", "exists", "HEAD"],
+        ["reflog", "-5", "HEAD"],
+        ["reflog", "HEAD"],
+        ["reflog", "-2", "--format=%gs", "HEAD"],
         ["symbolic-ref", "HEAD"],
         ["symbolic-ref", "-q", "HEAD"],
         ["symbolic-ref", "--quiet", "--short", "HEAD"],
@@ -215,6 +218,10 @@ with tempfile.TemporaryDirectory() as tmp:
         ["reflog", "delete", "HEAD@{0}"],
         ["reflog", "exists"],
         ["reflog", "exists", "HEAD", "extra"],
+        ["reflog", "drop", "HEAD"],
+        ["reflog", "write", "HEAD", "x", "y", "msg"],
+        ["reflog", "list"],
+        ["reflog", "-5", "--output=out.txt", "HEAD"],
         ["symbolic-ref", "HEAD", "refs/heads/feature/one"],
         ["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/other"],
         ["symbolic-ref", "-d", "refs/remotes/origin/HEAD"],
@@ -313,6 +320,11 @@ with tempfile.TemporaryDirectory() as tmp:
     expect("cat-file -p prints the blob", output(["cat-file", "-p", "HEAD:tracked.txt"]) == "alpha\nbeta\n")
     expect("count-objects -v reports counts", "count:" in output(["count-objects", "-v"]))
     expect("reflog lists HEAD entries", "second" in output(["reflog"]))
+    expect(
+        "reflog -N REF runs as reflog show",
+        output(["reflog", "-1", "--format=%gs", "HEAD"]).count("\n") == 1,
+        output(["reflog", "-1", "--format=%gs", "HEAD"]),
+    )
     expect(
         "symbolic-ref reads a non-HEAD ref",
         output(["symbolic-ref", "--short", "refs/remotes/origin/HEAD"]) == "origin/main\n",
