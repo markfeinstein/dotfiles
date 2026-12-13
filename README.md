@@ -6,11 +6,11 @@ personal defaults.
 
 ## Output contract
 
-On macOS, the profile selects policy and the flake source while the host selects
-the nix-darwin output. This repository defines public personal hosts:
+On macOS, select a profile without specifying a hostname. This repository exports:
 
 ```text
-darwinConfigurations.m5
+darwinConfigurations.personal
+darwinConfigurations.work
 ```
 
 `--host` and `DOTFILES_HOST` select an exact nix-darwin output. Without an
@@ -19,9 +19,7 @@ explicit override, bootstrap and rebuild use the macOS LocalHostName and then
 `personal` or `work` profile output otherwise. The selected configuration must
 declare the selected profile.
 
-Generic `darwinConfigurations.personal` and `.work` outputs provide the fallback
-and remain available for evaluation and composition. Linux continues to use
-profile outputs:
+Linux uses profile outputs:
 
 ```text
 homeConfigurations.<system>-personal
@@ -29,9 +27,8 @@ homeConfigurations.<system>-work
 ```
 
 Reusable `common`, `personal`, and `work` modules are exported under
-`darwinModules` and `homeModules`. Public host modules are exported as
-`darwinModules.hosts.m5`; downstream flakes can compose the profile module with
-any additional host module.
+`darwinModules` and `homeModules`. Downstream flakes can combine a profile with
+their own host modules.
 
 `nix/modules/profile.nix` is the single shared profile module. It declares the
 profile name and user option schema and, when evaluated by Home Manager, maps
@@ -53,7 +50,7 @@ look for `Password:`. No privileged command runs. Set
 untimed prompt there. SSH and lock-screen authentication are unchanged.
 
 On Darwin, Home Manager writes `~/.config/1Password/ssh/agent.toml` without
-reading any keys from 1Password. Personal Macs (including `m5`) offer keys from
+reading any keys from 1Password. Personal Macs offer keys from
 `Private` first, then `Homelab`. Work Macs offer keys only from `Work`.
 Turn on **Use the SSH Agent** in 1Password’s Developer settings on each Mac.
 
@@ -216,17 +213,12 @@ certificate. A profile can remain on signed releases explicitly with:
 dotfiles.yabai.installSource = "release";
 ```
 
-The `m5` host module owns its OpenLogi device identifier. Device identifiers
-are stable hardware inventory rather than credentials, so other public or
-private host modules can declare their own value without putting it in the
-reusable profile. Declaring the value is more reliable than discovering it
-during activation, which would require the device to be connected and the
-OpenLogi agent to be running.
+Personal Macs share the MX Master 3 settings. To use another mouse, override
+`dotfiles.openlogi.deviceId` in Home Manager with its `unit:` identifier.
+Set `dotfiles.openlogi.enable = false;` there to manage the mouse settings locally.
 
-Personal host policy that is acceptable to publish belongs in this repository's
-`nix/hosts/<host>.nix`. A separate downstream repository can add private or
-organization-specific hosts by composing the exported profile module with its
-own host module:
+A downstream repository can add private or organization-specific hosts by
+composing the exported profile module with its own host module:
 
 ```nix
 # flake.nix in a downstream repository
@@ -440,13 +432,12 @@ and runs ShellCheck.
 From a checkout:
 
 ```sh
-./bin/rebuild doctor --profile personal --host m5 --repo "$PWD"
-./bin/rebuild update --profile personal --host m5 --repo "$PWD" --no-update
-./bin/rebuild switch --profile personal --host m5 --repo "$PWD" --no-update
+./bin/rebuild doctor --profile personal --repo "$PWD"
+./bin/rebuild update --profile personal --repo "$PWD" --no-update
+./bin/rebuild switch --profile personal --repo "$PWD" --no-update
 ```
 
-The explicit `--host m5` is optional on that machine because LocalHostName is
-`m5`. `update` may stage, format, build, and commit managed changes but does not
+`update` may stage, format, build, and commit managed changes but does not
 activate them. Partially staged managed files, including `flake.lock`, are
 promoted to their complete working-tree state before the review prompt.
 The final pre-commit review asks again only when something other than

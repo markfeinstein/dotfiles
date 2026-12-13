@@ -145,9 +145,6 @@ let
       rex.tailnetEnable = true;
     };
   };
-  darwinHosts = {
-    m5 = ./hosts/m5.nix;
-  };
 
   mkHome =
     system: profileModule:
@@ -178,18 +175,11 @@ let
   darwinConfigurations = {
     personal = mkDarwin [ darwinPersonal ];
     work = mkDarwin [ darwinWork ];
-  }
-  // lib.mapAttrs (
-    _: hostModule:
-    mkDarwin [
-      darwinPersonal
-      hostModule
-    ]
-  ) darwinHosts;
-  m5Pkgs = darwinConfigurations.m5.pkgs;
-  m5Username = darwinConfigurations.m5.config.system.primaryUser;
-  m5YabaiPackage =
-    darwinConfigurations.m5.config.home-manager.users.${m5Username}.programs.yabai.finalPackage;
+  };
+  personalPkgs = darwinConfigurations.personal.pkgs;
+  personalConfig = darwinConfigurations.personal.config;
+  personalYabaiPackage =
+    personalConfig.home-manager.users.${personalConfig.system.primaryUser}.programs.yabai.finalPackage;
   checks =
     lib.recursiveUpdate
       (lib.genAttrs systems (
@@ -601,7 +591,6 @@ let
         aarch64-darwin = {
           darwin-personal = darwinConfigurations.personal.config.system.build.toplevel;
           darwin-work = darwinConfigurations.work.config.system.build.toplevel;
-          darwin-m5 = darwinConfigurations.m5.config.system.build.toplevel;
           darwin-sudo-biometric-fallback =
             let
               sudoLocal = mac: mac.config.environment.etc."pam.d/sudo_local".source;
@@ -610,17 +599,17 @@ let
                 modules = [ { dotfiles.sudo.biometricTimeoutSeconds = null; } ];
               };
             in
-            m5Pkgs.runCommand "sudo-biometric-fallback-check" { } ''
+            personalPkgs.runCommand "sudo-biometric-fallback-check" { } ''
               rules() { awk 'NF && $1 !~ /^#/ { $1=$1; print }' "$1"; }
               for policy in ${lib.escapeShellArgs defaultPolicies}; do
-                diff -u <(echo "auth sufficient ${m5Pkgs.pam-tid-look}/lib/pam/pam_tid_look.so timeout=30") \
+                diff -u <(echo "auth sufficient ${personalPkgs.pam-tid-look}/lib/pam/pam_tid_look.so timeout=30") \
                   <(rules "$policy")
               done
               diff -u <(echo 'auth sufficient pam_tid.so') <(rules ${sudoLocal untimed})
               touch "$out"
             '';
-          yabai-signed-app = m5Pkgs.runCommand "yabai-signed-app-check" { } ''
-            app=${m5YabaiPackage}/Applications/Yabai.app
+          yabai-signed-app = personalPkgs.runCommand "yabai-signed-app-check" { } ''
+            app=${personalYabaiPackage}/Applications/Yabai.app
             executable="$app/Contents/MacOS/yabai"
 
             test -x "$executable"
@@ -630,7 +619,7 @@ let
               com.markfeinstein.yabai
             /usr/bin/codesign --verify --deep --strict "$app"
             /usr/bin/codesign -dv --verbose=4 "$app" 2>&1 \
-              | ${m5Pkgs.gnugrep}/bin/grep -Fx 'TeamIdentifier=GYXXG6S7KM'
+              | ${personalPkgs.gnugrep}/bin/grep -Fx 'TeamIdentifier=GYXXG6S7KM'
             touch "$out"
           '';
         };
@@ -663,7 +652,6 @@ in
     common = darwinFoundation;
     personal = darwinPersonal;
     work = darwinWork;
-    hosts = darwinHosts;
   };
 
   inherit
