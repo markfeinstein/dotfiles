@@ -132,6 +132,10 @@
   `-f`), which does not prompt even in a chain or with a variable. Any
   `rm -rf` other than a standalone `rm -rf /tmp/<dir>` prompts for approval
   and stalls unattended workers.
+- In Pi's `codemode`, `tools.read` returns at most 2000 lines or 50 KB and
+  appends a notice, so `JSON.parse` on its text fails or parses a cut file.
+  Read or filter a JSON file with `jq` in `bash`, and parse only a tool's own
+  JSON result in the script.
 - The Pi MCP permission extension is the interactive approval gate for native
   MCP calls, including those made through `codemode`. Before a state-changing or
   ambiguous call, explain its server, tool, targets, expected effects, and
