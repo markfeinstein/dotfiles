@@ -82,8 +82,10 @@ in
       "Workspace.focusFollowsMouse" = true;
       "Workspace.terminalCopyOnSelect" = true;
       "Workspace.terminalCopyAnimation" = true;
-      "Workspace.terminalImproveTextContrast" = false;
-      "Workspace.terminalUseThemePalette" = false;
+      # Keep faint ANSI and truecolor text readable in the light theme.
+      "Workspace.terminalImproveTextContrast" = true;
+      # Remap ANSI white and other extended colors to the active theme.
+      "Workspace.terminalUseThemePalette" = true;
       "Workspace.terminalUsesDisplayP3" = false;
 
       "Workspace.notificationPosition" = lib.mkDefault "top-center";
