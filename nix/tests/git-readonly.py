@@ -392,6 +392,39 @@ with tempfile.TemporaryDirectory() as tmp:
     raw_git(repo, "config", "--local", "--unset", "include.path", env=env)
     expect("merge-tree never runs a configured driver or filter", not marker.exists())
 
+    # Signature verification and external diffs run programs named in local config.
+    spy_marker = root / "ran-a-verifier"
+    spy = root / "spy.sh"
+    spy.write_text(f"#!/bin/sh\ntouch {spy_marker}\nexit 1\n")
+    spy.chmod(0o755)
+    unsigned = raw_git(repo, "cat-file", "commit", "HEAD", env=env)
+    header, _, message = unsigned.partition("\n\n")
+    signature = "gpgsig -----BEGIN PGP SIGNATURE-----\n \n iQEzBAABCAAdFiEEexample\n -----END PGP SIGNATURE-----"
+    signed = subprocess.run(
+        ["git", "-C", str(repo), "hash-object", "-t", "commit", "-w", "--stdin"],
+        input=f"{header}\n{signature}\n\n{message}", env=env, check=True, capture_output=True, text=True,
+    ).stdout.strip()
+    for key in ("gpg.program", "gpg.openpgp.program"):
+        raw_git(repo, "config", "--local", key, str(spy), env=env)
+    raw_git(repo, "config", "--local", "log.showSignature", "true", env=env)
+    raw_git(repo, "config", "--local", "diff.external", str(spy), env=env)
+    raw_git(repo, "update-ref", "--create-reflog", "-m", "signed", "refs/heads/signed", signed, env=env)
+    for argv in (
+        ["log", "--show-signature", "-1", signed],
+        ["log", "-1", signed],
+        ["show", "--show-signature", "--stat", signed],
+        ["reflog", "-1", "-p", "signed"],
+        ["reflog", "show", "--show-signature", "-1", "-p", "signed"],
+    ):
+        result = run(["-C", str(repo), *argv], env)
+        label = " ".join(argv[:3])
+        expect(f"{label} still reads", result.returncode == 0 and result.stdout, result.stderr.strip())
+        expect(f"{label} runs no configured program", not spy_marker.exists())
+        spy_marker.unlink(missing_ok=True)
+    raw_git(repo, "update-ref", "-d", "refs/heads/signed", env=env)
+    for key in ("gpg.program", "gpg.openpgp.program", "log.showSignature", "diff.external"):
+        raw_git(repo, "config", "--local", "--unset", key, env=env)
+
     for argv in (["--help"], ["-C", str(repo), "--help"], ["--no-pager", "--help"], ["--git-dir", str(git_dir), "--help"]):
         result = run(argv, env)
         expect(f"{argv[:1]} --help exits 0", result.returncode == 0, f"exit {result.returncode}: {result.stderr.strip()}")

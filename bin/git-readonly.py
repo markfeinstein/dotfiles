@@ -185,6 +185,17 @@ SAFETY_CONFIG_ARGS = (
     "pager.diff=false",
     "-c",
     "pager.log=false",
+    # Signature checks run the configured verifier; local config could name any program.
+    "-c",
+    "log.showSignature=false",
+    "-c",
+    "gpg.program=false",
+    "-c",
+    "gpg.openpgp.program=false",
+    "-c",
+    "gpg.x509.program=false",
+    "-c",
+    "gpg.ssh.program=false",
 )
 
 
