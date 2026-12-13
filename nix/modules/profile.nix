@@ -96,7 +96,16 @@ in
             };
           }
         );
-        default = [ ];
+        default =
+          if config.profile.name == "personal" then
+            [
+              { vault = "Private"; }
+              { vault = "Homelab"; }
+            ]
+          else if config.profile.name == "work" then
+            [ { vault = "Work"; } ]
+          else
+            [ ];
         description = "Ordered selectors for SSH keys exposed by the 1Password agent";
       };
     };

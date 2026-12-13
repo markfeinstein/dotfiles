@@ -52,9 +52,13 @@ look for `Password:`. No privileged command runs. Set
 `dotfiles.sudo.biometricTimeoutSeconds = null;` on a host to restore Apple’s
 untimed prompt there. SSH and lock-screen authentication are unchanged.
 
-On Darwin, the common profile enables the 1Password SSH agent by default. A
-profile can restrict and order the keys exposed by the agent with selectors for
-an item, vault, account, or any combination of them:
+On Darwin, Home Manager writes `~/.config/1Password/ssh/agent.toml` without
+reading any keys from 1Password. Personal Macs (including `m5`) offer keys from
+`Private` first, then `Homelab`. Work Macs offer keys only from `Work`.
+Turn on **Use the SSH Agent** in 1Password’s Developer settings on each Mac.
+
+To replace the profile defaults on a host, select an item, vault, account, or
+any combination of them:
 
 ```nix
 profile.ssh.onePasswordAgent.keys = [
@@ -65,7 +69,7 @@ profile.ssh.onePasswordAgent.keys = [
 ];
 ```
 
-An empty selector list leaves `~/.config/1Password/ssh/agent.toml` unmanaged so
+An empty selector list leaves `agent.toml` unmanaged. Without that file,
 1Password uses its default key selection. The agent remains disabled by default
 for non-Darwin Home Manager outputs.
 
