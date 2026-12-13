@@ -34,6 +34,7 @@ in
     programs.ssh = {
       enable = true;
       enableDefaultConfig = false;
+      includes = lib.mkIf cfg.enable (lib.mkBefore [ "~/.ssh/1Password/config" ]);
 
       settings."*" = {
         ForwardAgent = false;
