@@ -102,6 +102,11 @@ in
       enable = true;
       loadSessionVariables = true;
 
+      shellAliases = lib.optionalAttrs pkgs.stdenv.hostPlatform.isDarwin {
+        mute = "osascript -e 'set volume with output muted'";
+        unmute = "osascript -e 'set volume without output muted'";
+      };
+
       settings = {
         show_banner = false;
         edit_mode = "vi";
