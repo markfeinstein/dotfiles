@@ -123,6 +123,12 @@ matches together. Use Ctrl-Shift-L to clear them (Ctrl-L navigates panes).
 See `:help multicursor`. The statusline echoes a pending count or operator as
 you type, then shows the completed motion from Neovim's `CmdAtom` event.
 
+To use the viewing computer's clipboard in a remote Rex pane, run
+`NVIM_REMOTE_CLIPBOARD=1 nvim` in Nushell on the remote host. This selects
+OSC 52 for that editor process. In Rex → Settings → Terminal → Permissions,
+keep clipboard read access set to Ask and approve only trusted requests.
+Without the opt-in, Neovim uses the host's normal clipboard provider.
+
 Inside Rex, `gx` and `:Open` send HTTP(S) URLs to the viewing client via
 `rex open`, including forwarding `localhost` links back to the editor host.
 File paths, other URI schemes, and opening links outside Rex keep Neovim's

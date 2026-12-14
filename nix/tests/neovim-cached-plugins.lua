@@ -41,6 +41,8 @@ local ok, err = pcall(function()
 	assert(vim.version().prerelease, "the editor must remain on Neovim nightly")
 	assert(vim.v.errmsg == "", "startup error: " .. vim.v.errmsg)
 	assert(vim.fn.maparg("<C-h>", "t"):find("NavigateLeft", 1, true), "missing block-only Rex navigation")
+	assert(vim.o.scrolloffpad == 1 and vim.o.shortmess:find("u", 1, true), "missing scroll or undo options")
+	assert(vim.g.clipboard ~= "osc52", "remote clipboard must be opt-in")
 	assert(vim.g.dotfiles_override_loaded == true, "profile's extra Lua did not run")
 	-- Exercise the real :Open and gx entry points, stopping at process launch.
 	local bin = vim.fn.tempname()

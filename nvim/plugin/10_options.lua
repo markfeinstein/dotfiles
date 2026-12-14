@@ -34,7 +34,7 @@ vim.o.pummaxwidth = 100
 
 vim.o.ruler = false
 vim.o.report = 1
-vim.o.shortmess = "ICFOWacsS"
+vim.o.shortmess = "ICFOWacsSu"
 vim.o.showmode = false
 vim.o.signcolumn = "yes"
 vim.o.splitbelow = true
@@ -46,6 +46,9 @@ vim.o.cmdheight = 0 -- don't show command line, handled by vim._core.ui2
 -- the pre-0.13 key for opening collapsed output.
 vim.o.messagesopt = "history:100,hit-enter,pager:<CR>,progress:c"
 vim.o.formatlistpat = [[^\s*[0-9\-\+\*]\+[\.\)]*\s\+]] -- Pattern for detecting the start of a list item.
+if vim.env.NVIM_REMOTE_CLIPBOARD == "1" then
+	vim.g.clipboard = "osc52"
+end
 vim.o.clipboard = "unnamedplus"
 vim.o.autowrite = true
 vim.o.conceallevel = 2
@@ -55,6 +58,7 @@ vim.o.ignorecase = true
 vim.o.inccommand = "split"
 vim.opt.jumpoptions:append({ "view", "stack" }) -- Keep the default "clean"
 vim.o.scrolloff = 4
+vim.o.scrolloffpad = 1
 vim.o.shiftround = true
 vim.o.shiftwidth = 0 -- Follow 'tabstop' unless a filetype sets its own width
 vim.o.smartcase = true
