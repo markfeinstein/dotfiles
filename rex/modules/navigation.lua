@@ -4,7 +4,6 @@ return function(context)
   local terminal_owns_navigation = context.terminal_owns_navigation
   local active_block_id = context.active_block_id
   local active_window = context.active_window
-  local prefix = context.prefix
 
 local function layout_block_rect(node, block_id)
   if node == nil then
@@ -224,7 +223,6 @@ for _, item in ipairs({
     run = navigate_rex_or_native(item.direction, item.key),
   }
   rex.bind("ctrl+" .. item.physical, action_name)
-  prefix("alt+shift+" .. item.key, "pane.move", { direction = item.direction })
 end
 
 end

@@ -94,7 +94,7 @@ in
       "Workspace.terminalOptionKeyBehavior" = "automatic";
       "Workspace.showsKeySequenceHints" = true;
 
-      # Respect requested split ratios; Ctrl-Space = still balances on demand.
+      # Respect requested split ratios; Balance Splits is still available on demand.
       "Workspace.balancesSplitsOnCreation" = false;
       "Workspace.focusFollowsMouse" = true;
       "Workspace.terminalCopyOnSelect" = true;

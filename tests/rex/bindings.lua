@@ -35,8 +35,13 @@ assert(bindings["ctrl+space>f"].action == "client.find.open")
 for index = 1, 9 do
   local digit = "[Digit" .. index .. "]"
   assert(bindings["cmd+" .. digit] == nil, "Leave Cmd+" .. digit .. " to Rex for tab hints")
-  local binding = bindings["ctrl+space>" .. digit]
-  assert(binding.action == "client.tab.goto" and binding.args.index == index)
+  assert(bindings["ctrl+space>" .. digit] == nil, "Use Rex's native tab shortcuts")
+end
+for _, key in ipairs({
+  "c", "x", "shift+x", "n", "p", "shift+left", "shift+right", "shift+n", "shift+s",
+  "s", "v", "shift+[BracketLeft]", "shift+[BracketRight]", "z", "=", "[BracketLeft]",
+}) do
+  assert(bindings["ctrl+space>" .. key] == nil, "Dropped prefix alias " .. key)
 end
 assert(bindings["cmd+u"].action == "open_url_picker" and bindings["cmd+u"].args == nil)
 local screen_open = bindings["ctrl+space>u"]
@@ -48,8 +53,12 @@ assert(scrollback_copy.action == "open_url_picker" and scrollback_copy.args.mode
 local screen_copy = bindings["ctrl+space>shift+y"]
 assert(screen_copy.action == "open_url_picker" and screen_copy.args.mode == "copy"
   and screen_copy.args.scope == "screen")
-assert(bindings["ctrl+space>n"].action == "client.tab.next")
-assert(bindings["ctrl+space>p"].action == "client.tab.previous")
+assert(bindings["ctrl+space>m"].action == "pane.move_to_tab")
+assert(bindings["ctrl+space>shift+m"].action == "pane.move_to_new_tab")
+assert(bindings["ctrl+space>o"].action == "transpose_split")
+assert(bindings["resize/="].action == "pane.balance")
+assert(bindings["ctrl+space>ctrl+space"].action == "pane.send_key")
+assert(bindings["ctrl+space>ctrl+space"].args.key == "ctrl+space")
 assert(bindings["ctrl+space>h"].action == "client.key_hints.show")
 assert(bindings["ctrl+space>shift+/"].action == "rex_docs_picker")
 assert(bindings["ctrl+space>`"] == nil)

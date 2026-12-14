@@ -55,7 +55,6 @@ dofile("rex/modules/navigation.lua")({
   terminal_owns_navigation = function() return owns_key end,
   active_block_id = function(view) return view.focused_block_id end,
   active_window = function(view) return view end,
-  prefix = function() end,
 })
 
 local ctx = { session_id = "session:test", block_id = "tile" }

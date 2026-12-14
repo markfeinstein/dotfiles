@@ -15,38 +15,18 @@ rex.bind("cmd+u", "open_url_picker")
 rex.bind("cmd+o", "file_picker")
 rex.bind("cmd+f", "find_in_pane")
 
--- Use the Mac client defaults for Cmd+1–9 so holding Cmd still shows tab hints.
-for index = 1, 9 do
-  prefix("[Digit" .. index .. "]", "client.tab.goto", { index = index })
-end
-
--- Ctrl-Space provides a consistent prefix for Rex's built-in workflow actions.
+-- Ctrl-Space adds workflow shortcuts without repeating the Mac tab and split keys.
 prefix("ctrl+space", "pane.send_key", { key = "ctrl+space" })
 prefix("h", "client.key_hints.show")
-prefix("c", "client.tab.new")
-prefix("x", "pane.close")
-prefix("shift+x", "client.tab.close")
-prefix("s", "pane.split", { direction = "down" })
-prefix("v", "pane.split", { direction = "right" })
-prefix("z", "pane.zoom")
-prefix("=", "pane.balance")
 prefix("r", "client.mode.enter", { name = "resize" })
 prefix("shift+r", "client.config.reload")
-prefix("n", "client.tab.next")
-prefix("p", "client.tab.previous")
 if password_picker_enabled then
   prefix("shift+p", "password_picker")
 end
-prefix("shift+n", "session.new")
-prefix("shift+s", "session.switch")
 prefix("l", "session.previous")
 prefix("shift+l", "session.next")
 prefix("b", "client.sidebar.toggle")
 prefix("shift+b", "client.sidebar.activity.toggle")
--- tmux layout: [ enters copy mode, { and } swap panes.
-prefix("[BracketLeft]", "pane.copy_mode.enter")
-prefix("shift+[BracketLeft]", "swap_pane", { offset = -1 })
-prefix("shift+[BracketRight]", "swap_pane", { offset = 1 })
 prefix("o", "transpose_split")
 prefix("u", "open_url_picker", { scope = "screen" })
 prefix("y", "open_url_picker", { mode = "copy" })
@@ -55,8 +35,6 @@ prefix("w", "worktree_switch")
 prefix("shift+w", "worktree_create")
 prefix("m", "pane.move_to_tab")
 prefix("shift+m", "pane.move_to_new_tab")
-prefix("shift+left", "client.tab.move", { direction = "backward" })
-prefix("shift+right", "client.tab.move", { direction = "forward" })
 prefix("f", "client.find.open")
 prefix("g", "open_github_dashboard")
 prefix("shift+g", "open_lazygit")

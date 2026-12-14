@@ -144,7 +144,6 @@ load_module("navigation")({
   terminal_owns_navigation = terminal_owns_navigation,
   active_block_id = active_block_id,
   active_window = common.active_window,
-  prefix = prefix,
 })
 
 load_module("geometry")({
