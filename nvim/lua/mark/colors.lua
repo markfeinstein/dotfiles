@@ -74,11 +74,18 @@ local function render(name, palette)
 	-- Status line (immediately visible)
 	hl(0, "StatusLine", { fg = p.muted, bold = true })
 	hl(0, "StatusLineNC", { fg = p.muted })
-	hl(0, "StatusLineNormal", { fg = p.green, bold = true })
-	hl(0, "StatusLineInsert", { fg = p.pink, bold = true })
-	hl(0, "StatusLineVisual", { fg = p.red, bold = true })
-	hl(0, "StatusLineCommand", { fg = p.orange, bold = true })
-	hl(0, "StatusLineReplace", { fg = p.purple, bold = true })
+	local mode_colors = {
+		Normal = p.green,
+		Insert = p.pink,
+		Visual = p.red,
+		Command = p.orange,
+		Replace = p.purple,
+	}
+	for mode, color in pairs(mode_colors) do
+		hl(0, "StatusLine" .. mode, { fg = color, bold = true })
+		-- The TUI uses the highlight background for the terminal cursor.
+		hl(0, "Cursor" .. mode, { fg = p.statusline_mode_fg or p.base, bg = color })
+	end
 	hl(0, "StatusLineTerminal", { fg = p.teal, bold = true })
 	hl(0, "StatusLineRemote", { fg = p.green, bold = true })
 	if p.statusline_mode_fg then

@@ -25,6 +25,19 @@ vim.o.breakindent = true
 vim.o.breakindentopt = "list:-1"
 vim.o.colorcolumn = "+1"
 vim.o.cursorline = true
+-- Keep Neovim's mode shapes and leave the terminal-mode cursor to the child.
+vim.o.guicursor = table.concat({
+	"n-sm:block-CursorNormal",
+	"o:hor20-CursorNormal",
+	"i:ver25-CursorInsert",
+	"v:block-CursorVisual",
+	"ve:ver25-CursorVisual",
+	"c:block-CursorCommand",
+	"ci:ver25-CursorCommand",
+	"cr:hor20-CursorCommand",
+	"r:hor20-CursorReplace",
+	"t:block-blinkon500-blinkoff500-TermCursor",
+}, ",")
 vim.o.linebreak = true
 vim.o.list = true
 vim.o.number = true

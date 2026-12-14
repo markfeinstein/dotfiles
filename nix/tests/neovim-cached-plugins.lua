@@ -43,6 +43,16 @@ local ok, err = pcall(function()
 	assert(vim.fn.maparg("<C-h>", "t"):find("NavigateLeft", 1, true), "missing block-only Rex navigation")
 	assert(vim.o.scrolloffpad == 1 and vim.o.shortmess:find("u", 1, true), "missing scroll or undo options")
 	assert(vim.g.clipboard ~= "osc52", "remote clipboard must be opt-in")
+	for mode, shape in pairs({
+		Normal = "n-sm:block", Insert = "i:ver25", Visual = "v:block", Command = "c:block", Replace = "r:hor20",
+	}) do
+		local cursor = vim.api.nvim_get_hl(0, { name = "Cursor" .. mode })
+		local status = vim.api.nvim_get_hl(0, { name = "StatusLine" .. mode })
+		assert(cursor.bg and cursor.bg == status.fg, mode .. " cursor does not match statusline")
+		assert(vim.o.guicursor:find(shape .. "-Cursor" .. mode, 1, true), mode .. " cursor not configured")
+	end
+	assert(vim.o.guicursor:find("t:block-blinkon500-blinkoff500-TermCursor", 1, true))
+	print("PASS: mode cursors match the statusline and preserve the terminal cursor")
 	assert(vim.g.dotfiles_override_loaded == true, "profile's extra Lua did not run")
 	-- Exercise the real :Open and gx entry points, stopping at process launch.
 	local bin = vim.fn.tempname()
