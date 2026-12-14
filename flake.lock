@@ -155,11 +155,11 @@
     "obsidian-nvim": {
       "flake": false,
       "locked": {
-        "lastModified": 1797208266,
-        "narHash": "sha256-bChnQODE5ynqk/aSVVteVZGqLaGqUWrRHuq0KKV3gPk=",
+        "lastModified": 1797234557,
+        "narHash": "sha256-UAsd/+Z806fejMN+uVzZitnwHipVFPMcOT/mFI1V32o=",
         "owner": "markfeinstein",
         "repo": "obsidian.nvim",
-        "rev": "1a590e46032c582ae1aee68a7e6c4abdfe606a41",
+        "rev": "2e6ee9bb26cc19e27ab0abb39be36cabe1e8b3d6",
         "type": "github"
       },
       "original": {
@@ -231,11 +231,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797212510,
-        "narHash": "sha256-ZVN9I1L70R75HjzryU+vap6RIJuTCYOVzXxe77O0q+0=",
+        "lastModified": 1797239138,
+        "narHash": "sha256-SNJfJx5BQZpgWARCpwGAQjxTQ12cIoFIwcQ4Z8gvro0=",
         "owner": "markfeinstein",
         "repo": "yabai",
-        "rev": "4d662677e5e00846901ee7b6650e059d03346d2b",
+        "rev": "af2ba313c713ec296e54e0bd4c86b2aae7553bce",
         "type": "github"
       },
       "original": {
