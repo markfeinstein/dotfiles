@@ -57,7 +57,7 @@ local function ensure_diagnostics()
 	}
 	local virtual_lines = {
 		current_line = true,
-		overflow = "auto",
+		overflow = "wrap",
 		source = false,
 		format = function(diagnostic)
 			local message = (severity_icons[diagnostic.severity] or diag.error) .. (diagnostic.message or "")

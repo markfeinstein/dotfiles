@@ -161,6 +161,13 @@ local ok, err = pcall(function()
 	end), "Terraform filetype did not enable tofu_ls")
 	print("PASS: new Terraform buffers enable tofu_ls")
 
+	local ns = vim.api.nvim_create_namespace("test.diagnostic.wrap")
+	vim.diagnostic.set(ns, 0, { { lnum = 0, col = 0, message = string.rep("word ", vim.o.columns) } })
+	vim.api.nvim_exec_autocmds("CursorHold", { buf = 0 })
+	assert(not vim.wo.wrap and vim.api.nvim_win_text_height(0, {}).fill > 1, "long diagnostics must wrap without wrapping code")
+	vim.diagnostic.reset(ns, 0)
+	print("PASS: long diagnostic wraps independently of code")
+
 	local tofu_dir = vim.fn.tempname()
 	vim.fn.mkdir(vim.fs.joinpath(tofu_dir, ".terraform"), "p")
 	local tofu_path = vim.fs.joinpath(tofu_dir, "main.tf")
