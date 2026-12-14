@@ -480,6 +480,20 @@ GitHub Actions repeats that scan and also evaluates every exported Home Manager
 and nix-darwin configuration, checks Nix formatting, validates the workflow,
 and runs ShellCheck.
 
+## GitHub login for flake updates
+
+The personal profile installs `import-gh-nix-token`. To use your saved GitHub
+CLI login for `rebuild` flake updates, check the active github.com account
+with `gh auth status`. If your local password store is new, initialize it with
+`pass init <your-GPG-fingerprint>` first. Then run `import-gh-nix-token`.
+
+This copies the login with **all its permissions** into the local
+`github/nix-api-token` pass entry, which takes precedence over 1Password.
+It does not create a narrower token, change global Nix settings, or run during
+activation. After switching accounts or refreshing credentials, run
+`import-gh-nix-token --replace` to update the copy. Logging out of `gh`
+doesn't remove the copy; use `pass rm github/nix-api-token` for that.
+
 ## Local workflow
 
 From a checkout:

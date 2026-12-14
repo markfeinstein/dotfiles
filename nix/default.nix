@@ -390,6 +390,17 @@ let
                   node --test ${./tests/guardrails-rules.test.cjs}
                 touch "$out"
               '';
+          import-gh-nix-token =
+            let
+              importer = lib.findFirst (
+                package: lib.getName package == "import-gh-nix-token"
+              ) null homeConfigurations."${system}-personal".config.home.packages;
+            in
+            assert importer != null;
+            pkgs.runCommand "import-gh-nix-token-check" { } ''
+              ${pkgs.stdenv.shell} ${./tests/import-gh-nix-token.sh} ${lib.getExe importer}
+              touch "$out"
+            '';
           rebuild-source =
             let
               inlineShellLibrary = import ./lib/inline-shell-library.nix { inherit lib; };

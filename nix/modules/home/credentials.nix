@@ -6,6 +6,42 @@
 }:
 let
   cfg = config.dotfiles.credentials;
+  importGhNixToken = pkgs.writeShellApplication {
+    name = "import-gh-nix-token";
+    runtimeInputs = [
+      config.programs.gh.package
+      pkgs.pass
+    ];
+    text = ''
+      set +x
+      if [[ $# -gt 1 || ( $# -eq 1 && ''${1-} != --replace ) ]]; then
+        echo 'Usage: import-gh-nix-token [--replace]' >&2
+        exit 2
+      fi
+
+      export PASSWORD_STORE_DIR
+      PASSWORD_STORE_DIR=''${PASSWORD_STORE_DIR:-${lib.escapeShellArg cfg.passwordStoreDirectory}}
+      entry=github/nix-api-token
+      if [[ ! -s "$PASSWORD_STORE_DIR/.gpg-id" && ! -s "$PASSWORD_STORE_DIR/github/.gpg-id" ]]; then
+        echo 'Initialize pass with your GPG recipient first: pass init <fingerprint>' >&2
+        exit 1
+      fi
+      if [[ -e "$PASSWORD_STORE_DIR/$entry.gpg" && ''${1-} != --replace ]]; then
+        echo "$entry already exists. Use --replace to update it." >&2
+        exit 1
+      fi
+
+      # Only import the saved login, never an ambient CI or shell token.
+      unset GH_TOKEN GITHUB_TOKEN GH_DEBUG token
+      if ! token=$(gh auth token --hostname github.com 2>/dev/null) ||
+         [[ -z "$token" || "$token" == *[[:space:]]* ]]; then
+        echo 'Could not read the saved github.com login. Check gh auth status.' >&2
+        exit 1
+      fi
+      printf '%s\n' "$token" | pass insert --multiline --force "$entry" >/dev/null
+      echo "Saved the current github.com login to pass: $entry"
+    '';
+  };
   absolutePath =
     description:
     lib.mkOption {
@@ -54,6 +90,7 @@ in
       packages = [
         pkgs.gnupg
         pkgs.pass
+        importGhNixToken
       ];
 
       sessionVariables = {
