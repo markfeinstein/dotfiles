@@ -91,6 +91,8 @@ in
       "Workspace.terminalCopyAnimation" = true;
       # Keep faint ANSI and truecolor text readable in the light theme.
       "Workspace.terminalImproveTextContrast" = true;
+      # Bold ANSI black uses Dawn's readable bright black instead of its pale overlay.
+      "Workspace.terminalBoldBrightColors" = "lightThemes";
       # Remap ANSI white and other extended colors to the active theme.
       "Workspace.terminalUseThemePalette" = true;
       "Workspace.terminalUsesDisplayP3" = false;
