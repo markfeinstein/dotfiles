@@ -22,7 +22,6 @@ in
     };
 
     # Dependencies
-    bat.enable = true;
     fd.enable = true;
 
     zsh.initContent = lib.mkMerge [

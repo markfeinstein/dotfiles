@@ -13,14 +13,6 @@ in
     ./rex.nix
   ];
 
-  # Dependencies
-  programs = {
-    bat.enable = true;
-    fd.enable = true;
-    fzf.enable = true;
-    atuin.enable = true;
-  };
-
   programs.zsh = {
     enable = true;
     enableCompletion = true;

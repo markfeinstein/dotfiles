@@ -100,7 +100,6 @@ in
 
     nushell = {
       enable = true;
-      loadSessionVariables = true;
 
       shellAliases = lib.optionalAttrs pkgs.stdenv.hostPlatform.isDarwin {
         mute = "osascript -e 'set volume with output muted'";
