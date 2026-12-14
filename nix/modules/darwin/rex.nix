@@ -84,6 +84,7 @@ in
       "Workspace.terminalCursorBlinkIntervalMilliseconds" = 500;
       "Workspace.terminalCursorBlinkUsesCustomInterval" = true;
       "Workspace.terminalOptionKeyBehavior" = "automatic";
+      "Workspace.showsKeySequenceHints" = true;
 
       # Respect requested split ratios; Ctrl-Space = still balances on demand.
       "Workspace.balancesSplitsOnCreation" = false;

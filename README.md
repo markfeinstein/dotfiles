@@ -397,9 +397,10 @@ terminal over other apps, record a global Quick Terminal shortcut in Settings
 
 ## Rex pickers
 
-Press Ctrl-Space then H (unshifted) to show the next keys without ending
-the sequence. In native list search fields, Ctrl-J and Ctrl-K move the
-highlight down and up. Outside those lists they still navigate panes.
+Rex shows the available keys automatically after Ctrl-Space. Press `h`
+to request hints without ending the sequence. In native list search
+fields, Ctrl-J and Ctrl-K move the highlight down and up. Outside those
+lists they still navigate panes.
 
 Ctrl-Space then `w` switches worktrees; use `W` to create one. Both actions
 run `git-project` on the session host, which needs Bash, jq and Nushell on
