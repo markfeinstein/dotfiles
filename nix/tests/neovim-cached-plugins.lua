@@ -42,6 +42,7 @@ local ok, err = pcall(function()
 	assert(vim.v.errmsg == "", "startup error: " .. vim.v.errmsg)
 	assert(vim.fn.maparg("<C-h>", "t"):find("NavigateLeft", 1, true), "missing block-only Rex navigation")
 	assert(vim.o.scrolloffpad == 1 and vim.o.shortmess:find("u", 1, true), "missing scroll or undo options")
+	assert(vim.o.updatetime == 300, "unexpected CursorHold delay")
 	assert(vim.g.clipboard ~= "osc52", "remote clipboard must be opt-in")
 	for mode, shape in pairs({
 		Normal = "n-sm:block", Insert = "i:ver25", Visual = "v:block", Command = "c:block", Replace = "r:hor20",
