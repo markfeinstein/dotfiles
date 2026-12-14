@@ -20,6 +20,7 @@ rex.bind("cmd+g", "open_lazygit")
 rex.bind("cmd+u", "open_url_picker")
 rex.bind("cmd+shift+u", "open_url_picker", { scope = "screen" })
 rex.bind("cmd+o", "file_picker")
+rex.bind("cmd+f", "find_in_pane")
 rex.bind("cmd+[Minus]", "pane.split", { direction = "down" })
 rex.bind("cmd+shift+[Backslash]", "pane.split", { direction = "right" })
 

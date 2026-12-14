@@ -139,6 +139,9 @@ OSC 52 for that editor process. In Rex → Settings → Terminal → Permissions
 keep clipboard read access set to Ask and approve only trusted requests.
 Without the opt-in, Neovim uses the host's normal clipboard provider.
 
+Cmd-F searches the current Neovim buffer in Normal, Insert, or Visual mode.
+In other programs it opens Rex Find. Ctrl-Space then `f` always opens Rex Find.
+
 Inside Rex, `gx` and `:Open` send HTTP(S) URLs to the viewing client via
 `rex open`, including forwarding `localhost` links back to the editor host.
 File paths, other URI schemes, and opening links outside Rex keep Neovim's

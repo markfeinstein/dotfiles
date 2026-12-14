@@ -21,6 +21,36 @@ return function(context)
     return layer
   end
 
+-- Rex consumes these chords before Neovim sees them. Forward CSI-u with
+-- the Super modifier so the editor's own <D-...> mappings still apply.
+local function forward_command_key(key)
+  local written, err = rex.block.call(terminal_creator, "write", {
+    data = ("\27[%d;9u"):format(string.byte(key)),
+  })
+  if written == nil then
+    error(err, 0)
+  end
+  return true
+end
+
+rex.action{
+  name = "find_in_pane",
+  title = "Find in Current Pane",
+  description = "Search the foreground Neovim buffer or use Rex Find.",
+  category = "Pane",
+  run = function(ctx)
+    if ctx.block_id then
+      local process = rex.block.call(terminal_creator, "process")
+      local name = process and normalized_process_name(process.foreground)
+      if name == "nvim" or name == "nvimx" then
+        return forward_command_key("f")
+      end
+    end
+    rex.client.queue("client.find.open")
+    return true
+  end,
+}
+
 rex.action{
   name = "file_picker",
   title = "Open File Picker",
@@ -39,15 +69,7 @@ rex.action{
 
     local foreground_name = normalized_process_name(process.foreground)
     if foreground_name ~= nil and editor_processes[foreground_name] then
-      -- Cmd+O is bound by Rex before the terminal sees it. Forward the
-      -- equivalent CSI-u sequence so Neovim can resolve its <D-o> mapping.
-      local written, write_err = rex.block.call(terminal_creator, "write", {
-        data = "\27[111;9u",
-      })
-      if written == nil then
-        error(write_err, 0)
-      end
-      return true
+      return forward_command_key("o")
     end
     if foreground_name == nil or not file_picker_shells[foreground_name] then
       return false

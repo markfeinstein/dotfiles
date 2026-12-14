@@ -42,7 +42,8 @@ local keymaps = {
   { "n", "<leader>ei", "<cmd>Inspect<cr>", { desc = "Inspect Position", silent = true } },
   { "n", "<leader>`", "<cmd>e #<cr>", { desc = "Switch to Alternate Buffer", silent = true } },
   { "n", "<leader>cH", "<cmd>checkhealth vim.lsp<cr>", { desc = "LSP Health", silent = true } },
-  { "n", "<D-f>", "/", { desc = "Search" } },
+  { { "n", "x" }, "<D-f>", "/", { desc = "Search" } },
+  { "i", "<D-f>", "<Esc>/", { desc = "Search" } },
 }
 -- stylua: ignore end
 

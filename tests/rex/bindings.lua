@@ -19,6 +19,8 @@ assert(bindings["cmd+`"].action == "toggle_scratch_terminal")
 assert(bindings["cmd+s"].action == "session.switch")
 assert(bindings["cmd+k"].action == "session.switch")
 assert(bindings["cmd+l"].action == "session.previous")
+assert(bindings["cmd+f"].action == "find_in_pane")
+assert(bindings["ctrl+space>f"].action == "client.find.open")
 for index = 1, 9 do
   local digit = "[Digit" .. index .. "]"
   assert(bindings["cmd+" .. digit] == nil, "Leave Cmd+" .. digit .. " to Rex for tab hints")
