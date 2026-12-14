@@ -27,5 +27,7 @@ for index = 1, 9 do
 end
 assert(bindings["ctrl+space>n"].action == "client.tab.next")
 assert(bindings["ctrl+space>p"].action == "client.tab.previous")
+assert(bindings["ctrl+space>h"].action == "client.key_hints.show")
+assert(bindings["ctrl+space>shift+/"].action == "rex_docs_picker")
 assert(bindings["ctrl+space>`"] == nil)
 print("bindings ok")

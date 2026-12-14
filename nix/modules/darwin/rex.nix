@@ -63,6 +63,8 @@ in
       "Workspace.tabIconCount" = 3;
       "Workspace.tabIconTintMode" = "off";
       "Workspace.usesGestures" = true;
+      # Scope Ctrl-J/K to list search fields; leave terminal pane navigation alone.
+      "Workspace.listSearchVimMotions" = true;
 
       "Workspace.terminalFontName" = "JetBrains Mono";
       "Workspace.terminalFontPointSize" = 14;

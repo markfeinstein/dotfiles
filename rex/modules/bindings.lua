@@ -29,6 +29,7 @@ end
 
 -- Ctrl-Space provides a consistent prefix for Rex's built-in workflow actions.
 prefix("ctrl+space", "pane.send_key", { key = "ctrl+space" })
+prefix("h", "client.key_hints.show")
 prefix("c", "client.tab.new")
 prefix("x", "pane.close")
 prefix("shift+x", "client.tab.close")
