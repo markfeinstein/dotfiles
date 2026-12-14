@@ -398,10 +398,9 @@ terminal over other apps, record a global Quick Terminal shortcut in Settings
 
 ## Rex pickers
 
-Rex shows the available keys automatically after Ctrl-Space. Press `h`
-to request hints without ending the sequence. Press Ctrl-Space twice to send
-one Ctrl-Space to the terminal. It has no action at the managed Zsh prompt,
-where `^@` is unbound, but terminal programs can handle it themselves.
+Rex shows the available keys automatically after Ctrl-Space. Press
+Ctrl-Space again or press `h` to open the full key hints panel without
+ending the sequence.
 In native list search fields, Ctrl-J and Ctrl-K move the highlight down and
 up. Outside those lists they still navigate panes.
 

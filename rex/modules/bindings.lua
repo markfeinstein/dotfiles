@@ -1,7 +1,6 @@
 return function(context)
   local prefix = context.prefix
   local password_picker_enabled = context.password_picker_enabled
-  local terminal_creator = context.terminal_creator
 
 -- Direct macOS overrides extend the built-in terminal workflow.
 rex.bind("cmd+l", "session.previous")
@@ -16,28 +15,8 @@ rex.bind("cmd+u", "open_url_picker")
 rex.bind("cmd+o", "file_picker")
 rex.bind("cmd+f", "find_in_pane")
 
-rex.action{
-  name = "send_ctrl_space",
-  title = "Send Ctrl-Space to Terminal",
-  description = "Send Ctrl-Space to the invoking terminal without starting another key sequence.",
-  category = "Pane",
-  run = function(ctx)
-    if ctx.block_id == nil then
-      return false
-    end
-    local result, err = rex.block.call(terminal_creator, "input", {
-      block_id = ctx.block_id,
-      parts = { { key = "ctrl+space" } },
-    })
-    if result == nil then
-      error(err, 0)
-    end
-    return true
-  end,
-}
-
 -- Ctrl-Space adds workflow shortcuts without repeating the Mac tab and split keys.
-prefix("ctrl+space", "send_ctrl_space")
+prefix("ctrl+space", "client.key_hints.show")
 prefix("h", "client.key_hints.show")
 prefix("r", "client.mode.enter", { name = "resize" })
 prefix("shift+r", "client.config.reload")

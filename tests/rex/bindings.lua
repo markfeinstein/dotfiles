@@ -1,17 +1,7 @@
 -- Run from the repository root with lua tests/rex/bindings.lua.
-local bindings, actions = {}, {}
-local key, target
-local terminal = "com.superlogical.terminal"
+local bindings = {}
 
 rex = {
-  action = function(spec) actions[spec.name] = spec.run end,
-  block = {
-    call = function(creator, method, args)
-      assert(creator == terminal and method == "input" and #args.parts == 1)
-      key, target = args.parts[1].key, args.block_id
-      return { bytes_written = 1 }
-    end,
-  },
   bind = function(key, action, args)
     bindings[key] = { action = action, args = args }
   end,
@@ -23,7 +13,6 @@ dofile("rex/modules/bindings.lua")({
     rex.bind("ctrl+space>" .. key, action, args)
   end,
   password_picker_enabled = false,
-  terminal_creator = terminal,
 })
 
 assert(bindings["cmd+`"].action == "toggle_scratch_terminal")
@@ -78,13 +67,10 @@ end
 assert(bindings["resize/="].action == "pane.balance")
 assert(bindings["resize/enter"].action == "client.mode.exit")
 assert(bindings["resize/escape"] == nil, "Let Rex handle Escape")
-assert(not actions.send_ctrl_space({}) and target == nil)
 assert(bindings["ctrl+space>space"] == nil)
-local passthrough = bindings["ctrl+space>ctrl+space"].action
-assert(passthrough == "send_ctrl_space")
-assert(actions[passthrough]({ block_id = "block:origin" }))
-assert(key == "ctrl+space" and target == "block:origin")
-assert(bindings["ctrl+space>h"].action == "client.key_hints.show")
+for _, key in ipairs({ "ctrl+space>ctrl+space", "ctrl+space>h" }) do
+  assert(bindings[key].action == "client.key_hints.show")
+end
 assert(bindings["ctrl+space>shift+/"].action == "rex_docs_picker")
 assert(bindings["ctrl+space>`"] == nil)
 print("bindings ok")
