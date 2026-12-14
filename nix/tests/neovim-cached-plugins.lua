@@ -121,8 +121,21 @@ local ok, err = pcall(function()
 	assert(selected("v2 va") == "(a + b)", "counted parent selection")
 	assert(selected(" vi") == "a + b", "child selection")
 	vim.cmd("normal! \27")
-	vim.cmd("bwipeout!")
 	print("PASS: native Visual node selection coexists with mini.ai")
+
+	vim.api.nvim_buf_set_lines(0, 0, -1, false, { "first", "  middle  ", "last" })
+	for mode, keys in pairs({ x = 'v %s"zy', o = '"zy %s' }) do
+		assert(vim.fn.maparg("al", mode, false, true).desc == "Around last textobject")
+		assert(vim.fn.maparg("il", mode, false, true).desc == "Inside last textobject")
+		for alias, expected in pairs({ vl = "middle", vL = "first\n  middle  \nlast\n" }) do
+			vim.api.nvim_win_set_cursor(0, { 2, 4 })
+			vim.fn.setreg("z", "")
+			vim.cmd.normal({ args = { keys:format(alias) } })
+			assert(vim.fn.getreg("z") == expected, mode .. ": " .. alias)
+		end
+	end
+	vim.cmd("bwipeout!")
+	print("PASS: native line and buffer text objects coexist with mini.ai in Visual and operator-pending modes")
 
 	local grammars = vim.json.decode(table.concat(vim.fn.readfile(vim.env.DOTFILES_TEST_GRAMMARS), "\n"))
 	for _, language in ipairs(grammars) do

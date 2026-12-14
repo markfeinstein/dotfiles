@@ -128,6 +128,11 @@ In Visual mode, press `<Space>va` to expand to the parent syntax node and
 fallback without a parser). `an` and `in` still select the next mini.ai text
 object. Use `[n` and `]n` to move between nodes, or `[N` and `]N` to extend.
 
+In Visual mode or after an operator, use `<Space>vl` for the current line
+without surrounding whitespace and `<Space>vL` for the whole buffer. For
+example, `y<Space>vL` yanks all lines. `al` and `il` still target the previous
+mini.ai text object.
+
 To use the viewing computer's clipboard in a remote Rex pane, run
 `NVIM_REMOTE_CLIPBOARD=1 nvim` in Nushell on the remote host. This selects
 OSC 52 for that editor process. In Rex → Settings → Terminal → Permissions,

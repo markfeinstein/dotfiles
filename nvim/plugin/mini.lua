@@ -13,6 +13,10 @@ for key, alias in pairs({ an = "<leader>va", ["in"] = "<leader>vi" }) do
 	end
 end
 
+-- Nonrecursive aliases bypass mini.ai's al/il (previous text object).
+vim.keymap.set({ "x", "o" }, "<leader>vl", "il", { desc = "Inner line" })
+vim.keymap.set({ "x", "o" }, "<leader>vL", "al", { desc = "All lines" })
+
 -- Diff signs and editing helpers are not needed for the first frame. Their
 -- setup attaches to buffers that already exist when it runs.
 later(function()
