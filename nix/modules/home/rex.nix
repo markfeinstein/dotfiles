@@ -122,6 +122,12 @@ let
       exec "$rex" "$@"
     '';
   };
+  rexOpen = pkgs.writeShellApplication {
+    name = "rex-open";
+    text = ''
+      exec ${lib.getExe rexCli} --autostart=false open -- "$@"
+    '';
+  };
   rexRebuild = pkgs.writeShellApplication {
     name = "rex-rebuild";
     runtimeInputs = [
@@ -206,6 +212,7 @@ in
           # init.lua runs these by bare name on the session's server host.
           packages = [
             rexCli
+            rexOpen
             rexPicker
             rexGhDash
             rexLazygit
@@ -240,6 +247,11 @@ in
         };
 
         programs.nushell.extraConfig = lib.mkAfter (builtins.readFile ./nushell/rex.nu);
+        programs.zsh.initContent = lib.mkOrder 950 ''
+          if [[ -n "''${REX_BLOCK:-}" && -z "''${BROWSER:-}" ]]; then
+            export BROWSER=rex-open
+          fi
+        '';
         programs.ssh.includes = [ "${config.xdg.configHome}/rex/ssh_config" ];
 
         targets.darwin.defaults."com.superlogical.rex"."Workspace.terminalStartupCommand" =

@@ -1,3 +1,7 @@
+if ($env.REX_BLOCK? | is-not-empty) and ($env.BROWSER? | is-empty) {
+    $env.BROWSER = "rex-open"
+}
+
 def --env history-picker-workspace [cwd: string] {
     if (($env.HIST_PICKER_WORKSPACE_CWD? | default "") == $cwd) {
         return $env.HIST_PICKER_WORKSPACE_ROOT

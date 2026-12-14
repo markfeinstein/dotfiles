@@ -135,6 +135,10 @@ File paths, other URI schemes, and opening links outside Rex keep Neovim's
 normal behavior. The Rex scrollback picker opens on the client too; it has no
 background-open mode because the client cannot request that from the browser.
 
+In a Rex pane, Nushell and Zsh set `BROWSER=rex-open` unless you already
+chose a browser. Tools that honor `BROWSER` open sign-in links on the viewing
+device, and Rex forwards the localhost callback to the machine running the tool.
+
 In a Rex terminal, run `:RexSessionSave work` to opt that editor pane into
 [Program Resume](https://www.superlogical.com/rex/docs/features/session-restore).
 After a Rex **server** restart, it can reopen the saved files, tabs, splits, and
