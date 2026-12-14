@@ -372,6 +372,11 @@ to undo a close within five minutes.
 The Rex web client origin allowlist is empty. On an existing installation,
 restart the Rex server after activation for the change to take effect.
 
+New Rex sessions start in `~/dev` through Settings → Terminal → New Sessions →
+Default Folder. Rex falls back to the host's home directory if the folder is
+missing. Nushell no longer changes directories on startup, so a split or scratch
+terminal opened from home stays there.
+
 Rex 1.0 uses separate inactive-pane content and surface opacity controls;
 both default to 70%. Change them under Settings → Interface. To summon a
 terminal over other apps, record a global Quick Terminal shortcut in Settings

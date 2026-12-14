@@ -136,7 +136,7 @@ rex = {
 dofile("rex/modules/scratch.lua")({
   terminal_creator = "com.superlogical.terminal",
   terminal_shell = "com.superlogical.terminal.shell",
-  terminal_command = "/nix/store/example-rex-nushell/bin/rex-nushell",
+  terminal_command = "/nix/store/example-nushell/bin/nu",
   rex_cli = "/bin/rex",
   process_cwd = function(process) return process.foreground.cwd end,
 })
@@ -148,12 +148,12 @@ assert(result.visible and result.block_id == scratch.block_id)
 assert(created.window_id == "window:one" and created.focus == true)
 assert(created.bounds[1] == 0.04 and created.bounds[2] == 0.04)
 assert(created.bounds[3] == 0.92 and created.bounds[4] == 0.40)
-assert(created.layout.options.command[1] == "/nix/store/example-rex-nushell/bin/rex-nushell")
+assert(created.layout.options.command[1] == "/nix/store/example-nushell/bin/nu")
 assert(created.layout.options.shell == "none" and created.layout.options.cwd == "/h/dev/project")
 assert(started[3]:find('send --submit -s "$2" -b "$3" -- "$4"', 1, true))
 assert(not started[8]:find("[\r\n]$"))
 assert(started[5] == "/bin/rex" and started[6] == "session:test" and started[7] == scratch.block_id)
-assert(started[8]:find("exec /bin/sh %-c") and started[8]:find("rex%-nushell") and started[8]:find("/h/dev/project"))
+assert(started[8]:find("exec /bin/sh %-c") and started[8]:find("/bin/nu") and started[8]:find("/h/dev/project"))
 
 -- Toggling the focused scratch fully detaches it; toggling again restores the same block.
 scratch_layer.bounds = { 0.10, 0.20, 0.50, 0.60 }

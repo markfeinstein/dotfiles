@@ -79,7 +79,7 @@ let
       {
         rexCapture = lib.getExe rexCli;
         scrollbackEditor = lib.getExe managedNeovim;
-        terminalCommand = lib.getExe rexNushell;
+        terminalCommand = lib.getExe pkgs.nushell;
         nvimSessionsDir = lib.generators.toLua { } "${config.xdg.stateHome}/nvim/rex-sessions";
       }
       ''
@@ -159,15 +159,6 @@ let
       pkgs.jq
     ];
     text = builtins.readFile ../../../bin/rex/label-window;
-  };
-  rexNushell = pkgs.writeShellApplication {
-    name = "rex-nushell";
-    text = ''
-      if [[ "$PWD" == "$HOME" && -d "$HOME/dev" ]]; then
-        cd "$HOME/dev"
-      fi
-      exec ${lib.getExe pkgs.nushell} "$@"
-    '';
   };
 in
 {
@@ -254,8 +245,10 @@ in
         '';
         programs.ssh.includes = [ "${config.xdg.configHome}/rex/ssh_config" ];
 
-        targets.darwin.defaults."com.superlogical.rex"."Workspace.terminalStartupCommand" =
-          lib.getExe rexNushell;
+        targets.darwin.defaults."com.superlogical.rex" = {
+          "Workspace.newSessionDirectory" = "${config.home.homeDirectory}/dev";
+          "Workspace.terminalStartupCommand" = lib.getExe pkgs.nushell;
+        };
 
       }
       {
