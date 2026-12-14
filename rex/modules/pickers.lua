@@ -80,7 +80,7 @@ rex.action{
       error("unable to determine the focused terminal's working directory", 0)
     end
 
-    return open_picker(ctx, "File Picker",
+    return open_picker(ctx, "Files",
       { rex_picker, "file", ctx.session_id, ctx.block_id, cwd, foreground_name },
       { 0.08, 0.10, 0.84, 0.80 }, cwd)
   end,

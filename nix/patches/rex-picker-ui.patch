@@ -1,0 +1,382 @@
+--- a/src/ui.rs
++++ b/src/ui.rs
+@@ -21,7 +21,7 @@
+     layout::{Constraint, Direction, Layout, Position, Rect},
+     style::{Color, Modifier, Style},
+     text::{Line, Span},
+-    widgets::{Block, Borders, List, ListItem, Padding, Paragraph, Wrap},
++    widgets::{Block, BorderType, Borders, List, ListItem, Padding, Paragraph, Wrap},
+ };
+ use unicode_width::UnicodeWidthStr;
+
+@@ -38,8 +38,13 @@
+ const SUBTLE: Color = Color::Indexed(7);
+ const TEXT: Color = Color::Indexed(7);
+ const SUCCESS: Color = Color::Indexed(2);
+-const ACTIVE_BACKGROUND: Color = Color::Indexed(7);
+-const ACTIVE_FOREGROUND: Color = Color::Indexed(0);
++const ACTIVE_BACKGROUND: Color = Color::Indexed(13);
++const ACTIVE_FOREGROUND: Color = Color::Indexed(15);
++const SYNTAX_COMMENT: Color = Color::Indexed(8);
++const SYNTAX_KEYWORD: Color = Color::Indexed(13);
++const SYNTAX_STRING: Color = Color::Indexed(10);
++const SYNTAX_NUMBER: Color = Color::Indexed(11);
++const SYNTAX_TYPE: Color = Color::Indexed(12);
+
+ /// Adapter-provided lazy preview loader.
+ pub trait PreviewProvider: Send + Sync + 'static {
+@@ -834,8 +839,9 @@
+     fn render_query(&self, frame: &mut Frame<'_>, area: Rect) {
+         let block = Block::default()
+             .borders(Borders::ALL)
++            .border_type(BorderType::Rounded)
+             .border_style(Style::default().fg(MUTED))
+-            .padding(Padding::horizontal(1));
++            .padding(Padding::new(0, 1, 0, 0));
+         let inner = block.inner(area);
+         frame.render_widget(block, area);
+
+@@ -864,6 +870,7 @@
+     }
+
+     fn render_content(&self, frame: &mut Frame<'_>, area: Rect) {
++        let current_item = self.engine.current_item();
+         let preview = if !self.options.preview_visible {
+             None
+         } else if self.preview_worker.is_some() {
+@@ -873,14 +880,12 @@
+                 self.dynamic_preview.as_deref()
+             }
+         } else {
+-            self.engine
+-                .current_item()
+-                .and_then(|item| item.preview.as_deref())
++            current_item.and_then(|item| item.preview.as_deref())
+         };
+         let areas = if preview.is_some() && area.width >= 80 {
+             Layout::default()
+                 .direction(Direction::Horizontal)
+-                .constraints([Constraint::Percentage(45), Constraint::Percentage(55)])
++                .constraints([Constraint::Percentage(38), Constraint::Percentage(62)])
+                 .split(area)
+         } else {
+             Layout::default()
+@@ -892,13 +897,19 @@
+         self.render_list(frame, areas[0]);
+         if let Some(preview) = preview.filter(|_| areas[1].width > 0) {
+             let block = Block::default()
+-                .title(" Preview ")
++                .title(Line::from(vec![
++                    Span::styled(" Preview ", Style::default().fg(ACCENT).add_modifier(Modifier::BOLD)),
++                ]))
+                 .borders(Borders::LEFT)
+-                .border_style(Style::default().fg(MUTED))
+-                .padding(Padding::horizontal(1));
++                .border_type(BorderType::Thick)
++                .border_style(Style::default().fg(ACCENT))
++                .padding(Padding::new(0, 1, 0, 0));
+             let visible = visible_preview(preview, block.inner(areas[1]).height);
++            let language = current_item
++                .map(|item| syntax_language(&item.label))
++                .unwrap_or(SyntaxLanguage::Plain);
+             frame.render_widget(
+-                Paragraph::new(visible)
++                Paragraph::new(highlight_preview(visible, language))
+                     .style(Style::default().fg(SUBTLE))
+                     .wrap(Wrap { trim: false })
+                     .block(block),
+@@ -1024,12 +1035,256 @@
+     }
+
+     fn render_footer(&self, frame: &mut Frame<'_>, area: Rect, lines: &[String]) {
+-        let lines = lines
+-            .iter()
+-            .map(|line| Line::from(Span::styled(line.clone(), Style::default().fg(MUTED))))
+-            .collect::<Vec<_>>();
++        let lines = lines.iter().map(|line| styled_footer_line(line)).collect::<Vec<_>>();
+         frame.render_widget(Paragraph::new(lines), area);
++    }
++}
++
++fn styled_footer_line(line: &str) -> Line<'static> {
++    let mut spans = Vec::new();
++    for (index, part) in line.split(" · ").enumerate() {
++        if index > 0 {
++            spans.push(Span::styled(" · ", Style::default().fg(SYNTAX_COMMENT)));
++        }
++        let mut words = part.splitn(2, ' ');
++        let first = words.next().unwrap_or_default();
++        let rest = words.next();
++        if is_footer_key(first) {
++            spans.push(Span::styled(
++                first.to_owned(),
++                Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
++            ));
++            if let Some(rest) = rest {
++                spans.push(Span::styled(rest.to_owned(), Style::default().fg(MUTED)));
++            }
++        } else {
++            spans.push(Span::styled(part.to_owned(), Style::default().fg(MUTED)));
++        }
++    }
++    Line::from(spans)
++}
++
++fn is_footer_key(value: &str) -> bool {
++    matches!(value, "tab" | "enter" | "esc")
++        || value.starts_with("alt-")
++        || value.starts_with("ctrl-")
++        || value.starts_with("shift-")
++        || value.starts_with("super-")
++}
++
++#[derive(Clone, Copy, Debug, Eq, PartialEq)]
++enum SyntaxLanguage {
++    Plain,
++    Markdown,
++    Json,
++    Yaml,
++    Shell,
++    Nix,
++    Lua,
++    JavaScript,
++    Python,
++    Rust,
++    Toml,
++    Sql,
++    Html,
++    Css,
++}
++
++fn syntax_language(path: &str) -> SyntaxLanguage {
++    let path = path.rsplit('/').next().unwrap_or(path).to_ascii_lowercase();
++    let extension = path.rsplit_once('.').map(|(_, extension)| extension);
++    match extension {
++        Some("md" | "markdown" | "mdx") => SyntaxLanguage::Markdown,
++        Some("json" | "jsonc") => SyntaxLanguage::Json,
++        Some("yaml" | "yml") => SyntaxLanguage::Yaml,
++        Some("sh" | "bash" | "zsh" | "fish" | "nu") => SyntaxLanguage::Shell,
++        Some("nix") => SyntaxLanguage::Nix,
++        Some("lua") => SyntaxLanguage::Lua,
++        Some("js" | "jsx" | "mjs" | "cjs" | "ts" | "tsx") => SyntaxLanguage::JavaScript,
++        Some("py") => SyntaxLanguage::Python,
++        Some("rs") => SyntaxLanguage::Rust,
++        Some("toml") => SyntaxLanguage::Toml,
++        Some("sql") => SyntaxLanguage::Sql,
++        Some("html" | "htm" | "xml" | "svg") => SyntaxLanguage::Html,
++        Some("css" | "scss") => SyntaxLanguage::Css,
++        _ => match path.as_str() {
++            "dockerfile" | "makefile" => SyntaxLanguage::Shell,
++            _ => SyntaxLanguage::Plain,
++        },
++    }
++}
++
++fn highlight_preview(preview: &str, language: SyntaxLanguage) -> Vec<Line<'static>> {
++    preview
++        .lines()
++        .map(|line| {
++            let Some((gutter, source)) = line.split_once(" │ ") else {
++                return Line::from(highlight_code(line, language));
++            };
++            let mut spans = vec![Span::styled(
++                format!("{gutter} │ "),
++                Style::default().fg(SYNTAX_COMMENT),
++            )];
++            spans.extend(highlight_code(source, language));
++            Line::from(spans)
++        })
++        .collect()
++}
++
++fn highlight_code(source: &str, language: SyntaxLanguage) -> Vec<Span<'static>> {
++    if matches!(language, SyntaxLanguage::Plain) {
++        return vec![Span::raw(source.to_owned())];
++    }
++
++    let trimmed = source.trim_start();
++    if language == SyntaxLanguage::Markdown && trimmed.starts_with('#') {
++        return vec![Span::styled(
++            source.to_owned(),
++            Style::default().fg(SYNTAX_KEYWORD).add_modifier(Modifier::BOLD),
++        )];
++    }
++    if language == SyntaxLanguage::Markdown && trimmed.starts_with('>') {
++        return vec![Span::styled(source.to_owned(), Style::default().fg(SYNTAX_TYPE))];
++    }
++
++    let chars: Vec<char> = source.chars().collect();
++    let mut spans = Vec::new();
++    let mut start = 0;
++    let mut index = 0;
++    let mut quote = None;
++    while index < chars.len() {
++        let character = chars[index];
++        if let Some(delimiter) = quote {
++            if character == delimiter && (index == 0 || chars[index - 1] != '\\') {
++                spans.push(Span::styled(
++                    chars[start..=index].iter().collect::<String>(),
++                    Style::default().fg(SYNTAX_STRING),
++                ));
++                index += 1;
++                start = index;
++                quote = None;
++            }
++            index += 1;
++            continue;
++        }
++
++        if comment_at(&chars, index, language).is_some_and(|comment_start| comment_start == index) {
++            if start < index {
++                spans.push(Span::raw(chars[start..index].iter().collect::<String>()));
++            }
++            spans.push(Span::styled(
++                chars[index..].iter().collect::<String>(),
++                Style::default().fg(SYNTAX_COMMENT),
++            ));
++            return spans;
++        }
++
++        if matches!(character, '\'' | '"' | '`') {
++            if start < index {
++                spans.push(Span::raw(chars[start..index].iter().collect::<String>()));
++            }
++            quote = Some(character);
++            start = index;
++            index += 1;
++            continue;
++        }
++
++        if character.is_ascii_digit()
++            && (index == 0 || !chars[index - 1].is_ascii_alphanumeric())
++        {
++            if start < index {
++                spans.push(Span::raw(chars[start..index].iter().collect::<String>()));
++            }
++            let number_start = index;
++            index += 1;
++            while index < chars.len()
++                && (chars[index].is_ascii_alphanumeric() || matches!(chars[index], '.' | '_'))
++            {
++                index += 1;
++            }
++            spans.push(Span::styled(
++                chars[number_start..index].iter().collect::<String>(),
++                Style::default().fg(SYNTAX_NUMBER),
++            ));
++            start = index;
++            continue;
++        }
++
++        if character.is_ascii_alphabetic() || character == '_' {
++            let word_start = index;
++            index += 1;
++            while index < chars.len()
++                && (chars[index].is_ascii_alphanumeric() || chars[index] == '_')
++            {
++                index += 1;
++            }
++            let word: String = chars[word_start..index].iter().collect();
++            let next_non_space = chars[index..]
++                .iter()
++                .position(|character| !character.is_whitespace())
++                .map(|offset| index + offset);
++            let style = if is_keyword(&word, language) {
++                Style::default().fg(SYNTAX_KEYWORD).add_modifier(Modifier::BOLD)
++            } else if matches!(language, SyntaxLanguage::Json | SyntaxLanguage::Yaml)
++                && next_non_space.is_some_and(|next| chars[next] == ':')
++            {
++                Style::default().fg(SYNTAX_TYPE)
++            } else if matches!(word.as_str(), "true" | "false" | "null" | "None" | "Some") {
++                Style::default().fg(SYNTAX_KEYWORD)
++            } else {
++                continue;
++            };
++            if start < word_start {
++                spans.push(Span::raw(chars[start..word_start].iter().collect::<String>()));
++            }
++            spans.push(Span::styled(word, style));
++            start = index;
++            continue;
++        }
++
++        index += 1;
++    }
++    if start < chars.len() {
++        spans.push(Span::raw(chars[start..].iter().collect::<String>()));
++    }
++    if spans.is_empty() {
++        spans.push(Span::raw(source.to_owned()));
++    }
++    spans
++}
++
++fn comment_at(chars: &[char], index: usize, language: SyntaxLanguage) -> Option<usize> {
++    let marker = match language {
++        SyntaxLanguage::Shell | SyntaxLanguage::Nix | SyntaxLanguage::Python | SyntaxLanguage::Yaml | SyntaxLanguage::Toml => '#',
++        SyntaxLanguage::Lua | SyntaxLanguage::Sql => '-',
++        SyntaxLanguage::JavaScript | SyntaxLanguage::Rust | SyntaxLanguage::Css => '/',
++        _ => return None,
++    };
++    if chars[index] != marker {
++        return None;
+     }
++    let valid = match language {
++        SyntaxLanguage::Lua | SyntaxLanguage::Sql => chars.get(index + 1) == Some(&marker),
++        SyntaxLanguage::JavaScript | SyntaxLanguage::Rust | SyntaxLanguage::Css => chars.get(index + 1) == Some(&marker),
++        _ => true,
++    };
++    valid.then_some(index)
++}
++
++fn is_keyword(word: &str, language: SyntaxLanguage) -> bool {
++    let words = match language {
++        SyntaxLanguage::Shell => "if then else elif fi for while in do done case esac function def let mut export source",
++        SyntaxLanguage::Nix => "let in rec with inherit if then else assert builtins mkIf mkMerge",
++        SyntaxLanguage::Lua => "local function end if then else elseif for while do repeat until return require",
++        SyntaxLanguage::JavaScript => "const let var function return if else for while import from export class extends async await new throw",
++        SyntaxLanguage::Python => "def class return if elif else for while in import from as with try except finally raise lambda yield async await",
++        SyntaxLanguage::Rust => "fn let mut pub impl trait struct enum match if else for while loop use mod crate self Self return async await move",
++        SyntaxLanguage::Sql => "select from where join left right inner outer on group by order having limit insert into update delete create table",
++        SyntaxLanguage::Html => "html head body div span script style class id",
++        SyntaxLanguage::Css => "display position color background margin padding border font grid flex",
++        _ => "",
++    };
++    words.split_whitespace().any(|candidate| candidate == word)
+ }
+
+ /// Returns the prefix of `preview` that can appear in `height` rows.
+@@ -1166,11 +1421,20 @@
+         assert_eq!(SUBTLE, Color::Indexed(7));
+         assert_eq!(TEXT, Color::Indexed(7));
+         assert_eq!(SUCCESS, Color::Indexed(2));
+-        assert_eq!(ACTIVE_BACKGROUND, Color::Indexed(7));
+-        assert_eq!(ACTIVE_FOREGROUND, Color::Indexed(0));
++        assert_eq!(ACTIVE_BACKGROUND, Color::Indexed(13));
++        assert_eq!(ACTIVE_FOREGROUND, Color::Indexed(15));
+     }
+
+     #[test]
++    fn syntax_highlighting_detects_file_types_and_tokens() {
++        assert_eq!(syntax_language("agents/global-instructions.md"), SyntaxLanguage::Markdown);
++        assert_eq!(syntax_language("src/main.rs"), SyntaxLanguage::Rust);
++        assert_eq!(syntax_language("config.json"), SyntaxLanguage::Json);
++        assert!(highlight_code("const value = 42; // comment", SyntaxLanguage::JavaScript).len() >= 4);
++        assert_eq!(highlight_preview("1 │ # Heading", SyntaxLanguage::Markdown).len(), 1);
++    }
++
++    #[test]
+     fn active_row_uses_full_width_inverted_palette() {
+         let mut engine = PickerEngine::new(
+             vec![PickerItem {
+--- a/src/adapters/file.rs
++++ b/src/adapters/file.rs
+@@ -317,7 +317,7 @@
+         PickerDocument {
+             version: 1,
+             options: PickerOptions {
+-                title: Some("File Picker".to_owned()),
++                title: None,
+                 prompt: "files › ".to_owned(),
+                 placeholder: "Filter files".to_owned(),
+                 header: None,
