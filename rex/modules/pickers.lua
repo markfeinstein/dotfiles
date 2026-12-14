@@ -40,10 +40,16 @@ rex.action{
   category = "Pane",
   run = function(ctx)
     if ctx.block_id then
-      local process = rex.block.call(terminal_creator, "process")
+      local process = rex.block.call(terminal_creator, "process", { block_id = ctx.block_id })
       local name = process and normalized_process_name(process.foreground)
       if name == "nvim" or name == "nvimx" then
-        return forward_command_key("f")
+        local sent = rex.block.call(terminal_creator, "input", {
+          block_id = ctx.block_id,
+          parts = { { key = "cmd+f" } },
+        })
+        if sent and sent.bytes_written > 0 then
+          return true
+        end
       end
     end
     rex.client.queue("client.find.open")

@@ -2,7 +2,6 @@ return function(context)
   local terminal_creator = context.terminal_creator
   local terminal_shell = context.terminal_shell
   local terminal_command = context.terminal_command
-  local rex_cli = context.rex_cli
   local process_cwd = context.process_cwd
   local scratch_label = context.scratch_label or "Scratch Terminal"
   local default_bounds = context.default_bounds or { 0.04, 0.04, 0.92, 0.40 }
@@ -106,34 +105,6 @@ local function focused_cwd(block_id)
   return process and process_cwd(process) or nil
 end
 
-local function shell_quote(value)
-  return "'" .. tostring(value):gsub("'", "'\\''") .. "'"
-end
-
-local function start_terminal(session_id, block_id, cwd)
-  local script = ""
-  if cwd ~= nil then
-    script = "cd -- " .. shell_quote(cwd) .. " && "
-  end
-  script = script .. "exec " .. shell_quote(terminal_command)
-  local helper, helper_err = rex.exec.start({
-    "/bin/sh",
-    "-c",
-    'sleep 0.75; exec "$1" --autostart=false send --submit -s "$2" -b "$3" -- "$4"',
-    "scratch-start",
-    rex_cli,
-    session_id,
-    block_id,
-    "exec /bin/sh -c " .. shell_quote(script),
-  }, {
-    stdout = false,
-    stderr = false,
-  })
-  if helper == nil then
-    error(helper_err or "unable to schedule Nushell in the scratch terminal", 0)
-  end
-end
-
 local function create_scratch(ctx, window, state)
   local options = {
     command = { terminal_command },
@@ -163,7 +134,6 @@ local function create_scratch(ctx, window, state)
     error("Rex created the scratch terminal without a pane ID", 0)
   end
   state.block_id = block_id
-  start_terminal(ctx.session_id, block_id, cwd)
   return {
     block_id = block_id,
     layer_id = result.layer_id,

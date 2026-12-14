@@ -4,7 +4,6 @@ local calls = { detach = 0, float = 0, focus = 0, move = 0, raise = 0, restore =
 local scratch = nil
 local scratch_layer = nil
 local created
-local started
 
 local view = {
   active_window_id = "window:one",
@@ -69,13 +68,6 @@ rex = {
       return { foreground = { cwd = "/h/dev/project", name = "zsh" } }
     end,
   },
-  exec = {
-    start = function(argv, options)
-      assert(options.stdout == false and options.stderr == false)
-      started = argv
-      return { pid = 1 }
-    end,
-  },
   session = {
     view = function() return view end,
     list_blocks = function() return { blocks = scratch and { scratch } or {} } end,
@@ -137,7 +129,6 @@ dofile("rex/modules/scratch.lua")({
   terminal_creator = "com.superlogical.terminal",
   terminal_shell = "com.superlogical.terminal.shell",
   terminal_command = "/nix/store/example-nushell/bin/nu",
-  rex_cli = "/bin/rex",
   process_cwd = function(process) return process.foreground.cwd end,
 })
 local toggle = assert(actions.toggle_scratch_terminal)
@@ -148,12 +139,9 @@ assert(result.visible and result.block_id == scratch.block_id)
 assert(created.window_id == "window:one" and created.focus == true)
 assert(created.bounds[1] == 0.04 and created.bounds[2] == 0.04)
 assert(created.bounds[3] == 0.92 and created.bounds[4] == 0.40)
+assert(#created.layout.options.command == 1)
 assert(created.layout.options.command[1] == "/nix/store/example-nushell/bin/nu")
 assert(created.layout.options.shell == "none" and created.layout.options.cwd == "/h/dev/project")
-assert(started[3]:find('send --submit -s "$2" -b "$3" -- "$4"', 1, true))
-assert(not started[8]:find("[\r\n]$"))
-assert(started[5] == "/bin/rex" and started[6] == "session:test" and started[7] == scratch.block_id)
-assert(started[8]:find("exec /bin/sh %-c") and started[8]:find("/bin/nu") and started[8]:find("/h/dev/project"))
 
 -- Toggling the focused scratch fully detaches it; toggling again restores the same block.
 scratch_layer.bounds = { 0.10, 0.20, 0.50, 0.60 }

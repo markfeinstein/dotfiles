@@ -155,7 +155,6 @@ load_module("scratch")({
   terminal_creator = terminal_creator,
   terminal_shell = terminal_shell,
   terminal_command = terminal_command,
-  rex_cli = rex_capture,
   process_cwd = common.process_cwd,
 })
 

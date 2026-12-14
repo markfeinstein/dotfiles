@@ -435,13 +435,15 @@ picks a project, asks for a branch, creates the worktree with `git-project
 worktree`, and opens it. Worktree paths and branch names appear on every
 connected Rex app.
 
-<kbd>Cmd</kbd>+<kbd>S</kbd> or <kbd>Cmd</kbd>+<kbd>K</kbd> opens Rex's native
-session switcher. <kbd>Cmd</kbd>+<kbd>L</kbd> returns to the previous session.
+<kbd>Cmd</kbd>+<kbd>K</kbd> opens Rex's native session switcher.
+<kbd>Cmd</kbd>+<kbd>L</kbd> returns to the previous session.
 
-<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>U</kbd> opens the URL picker for the live
-terminal screen only, without formatting scrollback. This is the active screen,
-not older output you scrolled up to. To copy instead, run
-`rex do open_url_picker scope=screen mode=copy`.
+<kbd>Ctrl</kbd>+<kbd>Space</kbd> then <kbd>G</kbd> opens GitHub Dashboard;
+press <kbd>Shift</kbd>+<kbd>G</kbd> after the prefix for lazygit.
+
+<kbd>Ctrl</kbd>+<kbd>Space</kbd> then <kbd>U</kbd> opens the URL picker for the
+live terminal screen only, not older output you scrolled up to. Use
+<kbd>Shift</kbd>+<kbd>Y</kbd> after the prefix to copy a live-screen link instead.
 
 <kbd>Cmd</kbd>+<kbd>U</kbd> lists the HTTP(S) links in the focused pane's newest
 20,000 lines, newest first, including clickable terminal links, and opens the
