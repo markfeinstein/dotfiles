@@ -56,7 +56,7 @@ in
       "Workspace.lastTabCloseBehavior" = "keepSession";
       "Workspace.undoCloseSeconds" = 300;
       "Workspace.sidebarPosition" = "left";
-      "Workspace.sidebarTextPointSize" = 14.0;
+      "Workspace.sidebarTextPointSize" = 15.0;
       "Workspace.appIcon" = "shell";
       "Workspace.appIconVisibility" = "dockAndMenuBar";
       "Workspace.showsWindowOnLaunch" = true;
@@ -79,7 +79,7 @@ in
       "Workspace.terminalPaddingY" = 8.0;
       "Workspace.terminalFallbackFontNames" = [ "Symbols Nerd Font Mono" ];
       "Workspace.terminalAllowsLigatures" = true;
-      "Workspace.terminalFontSmoothing" = false;
+      "Workspace.terminalFontSmoothing" = true;
       "Workspace.terminalSmoothScrolling" = true;
       "Workspace.smoothResizeEnabled" = true;
       "Workspace.terminalCursorStyle" = "block";

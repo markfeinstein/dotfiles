@@ -278,6 +278,7 @@ in
               exit 1
             elif [ -n "''${DRY_RUN_CMD:-}" ]; then
               "$rex" terminfo setup --dry-run --json
+              echo "Would install Rex's Claude Code skill and hooks without session naming"
               echo "Would reload Rex config when a local server is running"
               echo "Would configure working-status activity in each connected Rex app on this Mac"
               echo "Would import the managed Rosé Pine themes in each connected Rex app on this Mac"
@@ -285,6 +286,12 @@ in
               if ! terminfo_output="$("$rex" terminfo setup --json)"; then
                 printf '%s\n' "$terminfo_output" >&2
                 exit 1
+              fi
+
+              # Home Manager supplies the shared Rex skill for Pi and OpenCode.
+              # Claude Code also needs Rex's native hooks in its own configuration.
+              if ! "$rex" skill setup --agent claude --session-naming=false; then
+                echo "Could not configure Rex integration for Claude Code; see the setup output above" >&2
               fi
 
               # Checking the installed Lua needs no server. Never mistake a bad
