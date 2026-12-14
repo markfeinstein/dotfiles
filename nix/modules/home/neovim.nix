@@ -1,6 +1,7 @@
 {
   config,
   lib,
+  neovimNightly,
   pkgs,
   ...
 }:
@@ -496,7 +497,7 @@ in
 
     programs.neovim = {
       enable = true;
-      package = pkgs.neovim;
+      package = neovimNightly;
       defaultEditor = true;
       sideloadInitLua = true;
       # The sideloaded wrapper runs this before init.lua enables vim.loader, so

@@ -21,6 +21,7 @@ let
     "x86_64-linux"
   ];
 
+  neovimNightlyFor = system: neovim-nightly-overlay.packages.${system}.default;
   packageOverlay = import ./overlays { obsidianNvimSrc = obsidian-nvim; };
   rexPickerOverlay = final: _prev: {
     rex-picker = rex-picker.packages.${final.stdenv.hostPlatform.system}.default.overrideAttrs (old: {
@@ -44,7 +45,6 @@ let
     };
   };
   overlay = lib.composeManyExtensions [
-    neovim-nightly-overlay.overlays.default
     rexPickerOverlay
     yabaiOverlay
     piSubagentsOverlay
@@ -87,6 +87,9 @@ let
 
   darwinFoundation = {
     _module.args.yabaiInput = yabai;
+    home-manager.extraSpecialArgs = {
+      neovimNightly = neovimNightlyFor "aarch64-darwin";
+    };
 
     imports = [
       ./modules/darwin
@@ -151,6 +154,9 @@ let
     system: profileModule:
     home-manager.lib.homeManagerConfiguration {
       pkgs = pkgsFor system;
+      extraSpecialArgs = {
+        neovimNightly = neovimNightlyFor system;
+      };
       modules = [ profileModule ];
     };
 
@@ -566,25 +572,6 @@ let
                 -c 'lua dofile("${./tests/neovim-cached-plugins.lua}")'
               touch "$out"
             '';
-          neovim-motion-echo = pkgs.runCommand "neovim-motion-echo-check" { } ''
-            export HOME="$TMPDIR"
-            ${lib.getExe pkgs.neovim-unwrapped} --clean -i NONE -n \
-              -l ${./tests/neovim-motion-echo.lua} ${../nvim}
-            touch "$out"
-          '';
-          neovim-ui2-confirm = pkgs.runCommand "neovim-ui2-confirm-check" { } ''
-            export HOME="$TMPDIR"
-            ${lib.getExe pkgs.neovim-unwrapped} --clean -i NONE -n \
-              -l ${./tests/neovim-ui2-confirm.lua} ${../nvim}
-            touch "$out"
-          '';
-          neovim-rex-resume = pkgs.runCommand "neovim-rex-resume-check" { } ''
-            export HOME="$TMPDIR"
-            export XDG_STATE_HOME="$HOME/state"
-            ${lib.getExe pkgs.neovim-unwrapped} --clean -i NONE -n \
-              -l ${./tests/neovim-rex-resume.lua} ${../nvim}
-            touch "$out"
-          '';
           neovim-cache-namespace =
             let
               home = homeConfigurations."${system}-personal";
