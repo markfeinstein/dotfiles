@@ -39,6 +39,7 @@ interface ModelChoice {
 
 const MAX_VISIBLE_ITEMS = 12;
 const MAX_FILTER_LENGTH = 120;
+const MODEL_PICKER_MAX_HEIGHT_RATIO = 0.504; // 10% below the current 56% cap.
 const MODEL_LIST_LAYOUT = {
   minPrimaryColumnWidth: 24,
   maxPrimaryColumnWidth: 24,
@@ -133,21 +134,29 @@ async function modelChoices(
   ctx: ExtensionContext,
 ): Promise<ModelChoice[]> {
   const available = await ctx.modelRegistry.getAvailable();
-  const availableByKey = new Map(
+  // Keep the picker keyed by the model reference, not by registry entry.
+  // Providers can contribute the same model more than once while refreshing.
+  const availableByKey = new Map<string, Model>(
     available.map((model) => [`${model.provider}\0${model.id}`, model] as const),
   );
+  const availableModels = [...availableByKey.values()];
   const settings = pi.getSettings();
   const scoped = ctx.scopedModels.length > 0;
   const scopedCandidates = scoped
-    ? ctx.scopedModels.flatMap(({ model, thinkingLevel }) => {
-        const refreshed = availableByKey.get(`${model.provider}\0${model.id}`);
-        return refreshed ? [{ model: refreshed, thinkingLevel }] : [];
-      })
+    ? [
+        ...new Map(
+          ctx.scopedModels.flatMap(({ model, thinkingLevel }) => {
+            const key = `${model.provider}\0${model.id}`;
+            const refreshed = availableByKey.get(key);
+            return refreshed ? [[key, { model: refreshed, thinkingLevel }] as const] : [];
+          }),
+        ).values(),
+      ]
     : [];
   const candidates =
     scopedCandidates.length > 0
       ? scopedCandidates
-      : available.map((model) => ({ model, thinkingLevel: undefined }));
+      : availableModels.map((model) => ({ model, thinkingLevel: undefined }));
 
   return candidates
     .map(({ model, thinkingLevel }) => ({
@@ -250,9 +259,7 @@ class ModelPickerView implements Component {
   }
 
   private layout(listHeight: number, compact: boolean): void {
-    // SelectList emits a separate scroll indicator when not all items fit.
-    const showScrollInfo = this.matches.length > Math.min(MAX_VISIBLE_ITEMS, listHeight) && listHeight > 1;
-    const visible = Math.max(1, Math.min(MAX_VISIBLE_ITEMS, listHeight - Number(showScrollInfo)));
+    const visible = Math.max(1, Math.min(MAX_VISIBLE_ITEMS, listHeight));
     const key = `${listHeight}:${compact}`;
     if (this.layoutKey === key) return;
     const selected = this.layoutKey ? this.list.getSelectedItem()?.value : undefined;
@@ -263,7 +270,7 @@ class ModelPickerView implements Component {
       description: modelDescription(choice, compact),
     }));
     const theme = getSelectListTheme();
-    this.list = new SelectList(items, visible, showScrollInfo ? theme : {
+    this.list = new SelectList(items, visible, {
       ...theme,
       scrollInfo: () => "",
     }, MODEL_LIST_LAYOUT);
@@ -307,7 +314,7 @@ class ModelPickerView implements Component {
 
   render(width: number): string[] {
     const rows = this.tui.terminal.rows;
-    const height = Math.min(rows, Math.max(7, Math.min(Math.floor(rows * 0.8), rows - 4)));
+    const height = Math.min(rows, Math.max(7, Math.min(Math.floor(rows * MODEL_PICKER_MAX_HEIGHT_RATIO), rows - 4)));
     const framed = height >= 4 && width >= 3;
     const innerWidth = framed ? width - 2 : width;
     const color = (value: string) => this.theme.fg("border", value);
@@ -315,9 +322,16 @@ class ModelPickerView implements Component {
       ? new RoundedInput(this.input, color, this.matches.length).render(innerWidth)
       : this.input.render(innerWidth);
     const gap = height >= 11 ? [""] : [];
-    const listHeight = height - (framed ? 2 : 0) - search.length - 2 * gap.length;
+    const listHeight = Math.max(
+      1,
+      height - (framed ? 2 : 0) - search.length - 2 * gap.length,
+    );
     this.layout(listHeight, width < 72);
-    const list = this.list.render(innerWidth).slice(0, Math.max(0, listHeight));
+    const renderedList = this.list.render(innerWidth).slice(0, listHeight);
+    const list = [
+      ...renderedList,
+      ...Array.from({ length: Math.max(0, listHeight - renderedList.length) }, () => ""),
+    ];
     const lines = [...search, ...gap, ...list, ...gap];
     return framed ? frame(lines, innerWidth, color) : lines;
   }
