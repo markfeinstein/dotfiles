@@ -7,10 +7,10 @@
   config,
 }:
 let
-  version = "0.3.8";
+  version = "0.3.9";
   src = fetchurl {
     url = "https://registry.npmjs.org/pi-grounded-compaction/-/pi-grounded-compaction-${version}.tgz";
-    hash = "sha512-iDd5VgvLH/IQH0hgsziaC6NH5/OhxW40vyZPNlW0H9HwbKIl15Z5CaQL3NbtKMZ6QN6KPALZUx4PLXsmDUaZRQ==";
+    hash = "sha512-bMuSyN5LrYZYybw/L4ypWtdRlRX6Z0xRFFA/jdpNtzq5lxjSo1tZdJplwCANDAiHytP+99810uOgaaGh1s6aXA==";
   };
   configFile = writeText "pi-grounded-compaction-config.json" (builtins.toJSON config);
 in
