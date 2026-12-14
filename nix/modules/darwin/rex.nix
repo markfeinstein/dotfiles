@@ -85,7 +85,8 @@ in
       "Workspace.terminalCursorBlinkUsesCustomInterval" = true;
       "Workspace.terminalOptionKeyBehavior" = "automatic";
 
-      "Workspace.balancesSplitsOnCreation" = true;
+      # Respect requested split ratios; Ctrl-Space = still balances on demand.
+      "Workspace.balancesSplitsOnCreation" = false;
       "Workspace.focusFollowsMouse" = true;
       "Workspace.terminalCopyOnSelect" = true;
       "Workspace.terminalCopyAnimation" = true;
