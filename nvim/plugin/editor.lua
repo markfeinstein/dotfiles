@@ -75,9 +75,6 @@ do
 			loaded = true
 		end
 	end
-	-- Note: mini.ai owns an/in (next textobject), overriding Neovim's default
-	-- incremental selection maps; ]n/[n stay native. Flash.nvim treesitter mode
-	-- still available via :Flash.
 	vim.keymap.set("o", "r", function()
 		ensure_flash()
 		require("flash").remote()

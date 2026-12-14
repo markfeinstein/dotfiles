@@ -4,6 +4,15 @@ now_if_args(function()
 	MiniIcons.mock_nvim_web_devicons()
 end)
 
+-- Save Neovim's incremental selection callbacks before mini.ai takes an/in
+-- for next textobjects. Keep native counts and the parser-free LSP fallback.
+for key, alias in pairs({ an = "<leader>va", ["in"] = "<leader>vi" }) do
+	local native = vim.fn.maparg(key, "x", false, true)
+	if native.callback then
+		vim.keymap.set("x", alias, native.callback, { desc = native.desc })
+	end
+end
+
 -- Diff signs and editing helpers are not needed for the first frame. Their
 -- setup attaches to buffers that already exist when it runs.
 later(function()

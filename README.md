@@ -123,6 +123,11 @@ matches together. Use Ctrl-Shift-L to clear them (Ctrl-L navigates panes).
 See `:help multicursor`. The statusline echoes a pending count or operator as
 you type, then shows the completed motion from Neovim's `CmdAtom` event.
 
+In Visual mode, press `<Space>va` to expand to the parent syntax node and
+`<Space>vi` to shrink to a child. These use Neovim's native selection (LSP
+fallback without a parser). `an` and `in` still select the next mini.ai text
+object. Use `[n` and `]n` to move between nodes, or `[N` and `]N` to extend.
+
 To use the viewing computer's clipboard in a remote Rex pane, run
 `NVIM_REMOTE_CLIPBOARD=1 nvim` in Nushell on the remote host. This selects
 OSC 52 for that editor process. In Rex → Settings → Terminal → Permissions,

@@ -105,6 +105,25 @@ local ok, err = pcall(function()
 	assert(table.concat(vim.fn.readfile(path), "\n"):find("after-clear", 1, true), "log handle lost after clear")
 	assert(require("mark.treesitter").ensure_runtime())
 
+	assert(vim.wait(1000, function() return _G.MiniAi ~= nil end), "mini.ai not loaded")
+	assert(vim.fn.maparg("an", "x", false, true).desc == "Around next textobject")
+	assert(vim.fn.maparg("in", "x", false, true).desc == "Inside next textobject")
+	vim.cmd.enew()
+	vim.bo.buftype = "nofile"
+	vim.bo.filetype = "lua"
+	vim.api.nvim_buf_set_lines(0, 0, -1, false, { "local y = foo(a + b)" })
+	vim.api.nvim_win_set_cursor(0, { 1, 14 })
+	vim.treesitter.get_parser():parse()
+	local function selected(keys)
+		vim.cmd.normal({ args = { keys } })
+		return vim.fn.getregion(vim.fn.getpos("v"), vim.fn.getpos("."))[1]
+	end
+	assert(selected("v2 va") == "(a + b)", "counted parent selection")
+	assert(selected(" vi") == "a + b", "child selection")
+	vim.cmd("normal! \27")
+	vim.cmd("bwipeout!")
+	print("PASS: native Visual node selection coexists with mini.ai")
+
 	local grammars = vim.json.decode(table.concat(vim.fn.readfile(vim.env.DOTFILES_TEST_GRAMMARS), "\n"))
 	for _, language in ipairs(grammars) do
 		local paths = vim.fn.globpath(
