@@ -490,9 +490,16 @@ Check the active account with `gh auth status`. To keep a separate token,
 set `DOTFILES_NIX_GITHUB_TOKEN_ENTRY` to a different entry; like work profiles,
 this skips `gh` and never writes to `pass`.
 
-Initialize a new store with `pass init <your-GPG-fingerprint>`. Until then,
-or if saving fails, the update warns and uses the login directly. If no
-saved login is available, `rebuild` tries the existing pass entry, then the
+On first use with an empty profile store, the installed `rebuild` or
+`import-gh-nix-token` asks before initializing `pass`. Confirm the fingerprint
+of your single encryption key, or, on a new machine, approve generating a
+two-year GPG key and enter a strong passphrase in pinentry. Back up the
+private key and revocation certificate yourself. With multiple keys, choose
+one explicitly using `pass init <fingerprint>`. Setup never runs during Nix
+evaluation or activation and skips noninteractive sessions.
+
+If you decline, or saving fails, the update warns and uses the login directly.
+If no saved login is available, `rebuild` tries the existing pass entry, then the
 configured 1Password reference if the entry is absent. Logging out of `gh`
 doesn't remove the copy. Use `pass rm github/nix-api-token` to remove it or
 `import-gh-nix-token --replace` to refresh it manually.

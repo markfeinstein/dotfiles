@@ -11,6 +11,7 @@ let
     runtimeInputs = [
       config.programs.gh.package
       pkgs.pass
+      (import ../../lib/init-pass.nix { inherit config lib pkgs; })
     ];
     text = ''
       set +x
@@ -22,10 +23,6 @@ let
       export PASSWORD_STORE_DIR
       PASSWORD_STORE_DIR=''${PASSWORD_STORE_DIR:-${lib.escapeShellArg cfg.passwordStoreDirectory}}
       entry=github/nix-api-token
-      if [[ ! -s "$PASSWORD_STORE_DIR/.gpg-id" && ! -s "$PASSWORD_STORE_DIR/github/.gpg-id" ]]; then
-        echo 'Initialize pass with your GPG recipient first: pass init <fingerprint>' >&2
-        exit 1
-      fi
       if [[ -e "$PASSWORD_STORE_DIR/$entry.gpg" && ''${1-} != --replace ]]; then
         echo "$entry already exists. Use --replace to update it." >&2
         exit 1
@@ -38,7 +35,11 @@ let
         echo 'Could not read the saved github.com login. Check gh auth status.' >&2
         exit 1
       fi
+      if [[ ! -s "$PASSWORD_STORE_DIR/.gpg-id" && ! -s "$PASSWORD_STORE_DIR/github/.gpg-id" ]]; then
+        dotfiles-init-pass || { echo 'Pass setup incomplete. Retry in an interactive terminal.' >&2; exit 1; }
+      fi
       printf '%s\n' "$token" | pass insert --multiline --force "$entry" >/dev/null
+      [[ -s "$PASSWORD_STORE_DIR/$entry.gpg" ]]
       echo "Saved the current github.com login to pass: $entry"
     '';
   };

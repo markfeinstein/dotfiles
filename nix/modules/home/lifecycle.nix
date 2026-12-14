@@ -33,6 +33,7 @@ let
     ++ lib.optionals config.dotfiles.credentials.enable [
       config.programs.gh.package
       pkgs.pass
+      (import ../../lib/init-pass.nix { inherit config lib pkgs; })
     ];
     text = commitModelDefault + githubTokenReferenceDefault + script;
   };

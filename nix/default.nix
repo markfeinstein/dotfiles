@@ -404,7 +404,7 @@ let
             in
             assert importer != null;
             pkgs.runCommand "import-gh-nix-token-check" { } ''
-              ${pkgs.stdenv.shell} ${./tests/import-gh-nix-token.sh} ${lib.getExe importer}
+              ${pkgs.stdenv.shell} ${./tests/import-gh-nix-token.sh} ${lib.getExe importer} ${./lib/init-pass.sh}
               touch "$out"
             '';
           rebuild-source =

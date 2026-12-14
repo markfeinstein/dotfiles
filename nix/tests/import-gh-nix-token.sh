@@ -14,6 +14,8 @@ gh() {
   printf '%s\n' "${result-EXAMPLE_TOKEN}"
   return "${status-0}"
 }
+# Called by the importer subprocess through export -f below.
+# shellcheck disable=SC2329
 pass() {
   [[ "$*" == 'insert --multiline --force github/nix-api-token' ]] || return 1
   if printenv token >/dev/null; then return 1; fi
@@ -46,3 +48,42 @@ status=1 reject --replace
 result=EXAMPLE_NEW "$importer" --replace >log 2>&1
 [[ $(<"$entry") == EXAMPLE_NEW ]]
 echo 'GitHub login import and replacement checks passed'
+
+# Exercise the interactive setup body with synthetic GPG status records.
+setup=$2
+identity="Example (Password Store)"
+store="$PWD/empty"
+export PASSWORD_STORE_DIR="$store"
+mkdir "$store"
+fingerprint_fixture=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+gpg() {
+  case "$*" in
+    '--batch --with-colons --list-secret-keys') printf '%s\n' "${keys:-}" ;;
+    "--yes --status-fd 1 --quick-generate-key $identity default default 2y")
+      echo generated >>calls
+      printf '[GNUPG:] KEY_CREATED B %s\n' "$fingerprint_fixture" ;;
+    *) return 1 ;;
+  esac
+}
+pass() {
+  [[ "$*" == "init $fingerprint_fixture" ]] || return 1
+  printf '%s\n' "$2" >"$store/.gpg-id"
+}
+# shellcheck disable=SC1090
+initialize() ( source "$setup" )
+if initialize <<<n; then exit 1; fi
+[[ ! -e calls && ! -e "$store/.gpg-id" ]]
+initialize <<<y
+[[ $(<"$store/.gpg-id") == "$fingerprint_fixture" ]]
+if initialize <<<y; then exit 1; fi
+
+store="$PWD/existing-key"
+export PASSWORD_STORE_DIR="$store"
+mkdir "$store"
+keys="sec:u::::::::::scESC:::+:
+fpr:::::::::$fingerprint_fixture:"
+if keys="$keys"$'\n'"$keys" initialize <<<y; then exit 1; fi
+[[ ! -e "$store/.gpg-id" ]]
+initialize <<<y
+[[ $(<"$store/.gpg-id") == "$fingerprint_fixture" && $(<calls) == generated ]]
+echo 'First-use setup, cancellation, store preservation and key selection passed'

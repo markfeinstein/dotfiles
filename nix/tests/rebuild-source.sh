@@ -250,7 +250,8 @@ test_github_login_sync() (
     [[ "$*" == 'insert --multiline --force github/nix-api-token' ]] || return 1
     read -r value
     [[ "$value" == EXAMPLE_LOGIN ]] || return 1
-    return "${save_status:-0}"
+    [[ ${save_status:-0} == 0 ]] || return 1
+    printf 'encrypted\n' >"$PASSWORD_STORE_DIR/$nix_github_token_entry.gpg"
   }
   nix() {
     echo "$*" >>"$marker"
@@ -265,6 +266,10 @@ test_github_login_sync() (
   PASSWORD_STORE_DIR="$root/uninitialized" run_flake_update >"$marker.log" 2>&1
   grep -q 'not initialized' "$marker.log"
   [[ $(grep -c '^insert ' "$marker") == 2 ]]
+  dotfiles-init-pass() { echo EXAMPLE_RECIPIENT >"$PASSWORD_STORE_DIR/.gpg-id"; }
+  mkdir -p "$root/fresh/github"
+  PASSWORD_STORE_DIR="$root/fresh" run_flake_update >"$marker.log" 2>&1
+  [[ ! -s "$marker.log" && -s "$root/fresh/$nix_github_token_entry.gpg" ]]
   printf 'ok personal update encrypts the saved gh login and uses it directly even without a writable store\n'
 )
 
