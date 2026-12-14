@@ -39,7 +39,7 @@ for index = 1, 9 do
 end
 for _, key in ipairs({
   "c", "x", "shift+x", "n", "p", "shift+left", "shift+right", "shift+n", "shift+s",
-  "s", "v", "shift+[BracketLeft]", "shift+[BracketRight]", "z", "=", "[BracketLeft]",
+  "s", "v", "shift+[BracketLeft]", "shift+[BracketRight]", "m", "shift+m", "z", "=", "[BracketLeft]",
 }) do
   assert(bindings["ctrl+space>" .. key] == nil, "Dropped prefix alias " .. key)
 end
@@ -53,8 +53,6 @@ assert(scrollback_copy.action == "open_url_picker" and scrollback_copy.args.mode
 local screen_copy = bindings["ctrl+space>shift+y"]
 assert(screen_copy.action == "open_url_picker" and screen_copy.args.mode == "copy"
   and screen_copy.args.scope == "screen")
-assert(bindings["ctrl+space>m"].action == "pane.move_to_tab")
-assert(bindings["ctrl+space>shift+m"].action == "pane.move_to_new_tab")
 assert(bindings["ctrl+space>o"].action == "transpose_split")
 assert(bindings["resize/="].action == "pane.balance")
 assert(bindings["ctrl+space>ctrl+space"].action == "pane.send_key")
