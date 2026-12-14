@@ -118,6 +118,9 @@ in
       ];
 
       extraConfig = ''
+        # Also available on remote hosts without the Rex desktop module.
+        alias nvim-remote = ^env NVIM_REMOTE_CLIPBOARD=1 nvim
+
         $env.config.color_config = ('${builtins.toJSON colorConfig}' | from json)
         $env.config.history = ('${
           builtins.toJSON {

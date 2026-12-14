@@ -134,8 +134,9 @@ example, `y<Space>vL` yanks all lines. `al` and `il` still target the previous
 mini.ai text object.
 
 To use the viewing computer's clipboard in a remote Rex pane, run
-`NVIM_REMOTE_CLIPBOARD=1 nvim` in Nushell on the remote host. This selects
-OSC 52 for that editor process. In Rex → Settings → Terminal → Permissions,
+`nvim-remote` in Nushell on the remote host, for example `nvim-remote +42 README.md`.
+It passes arguments to Neovim and sets `NVIM_REMOTE_CLIPBOARD=1` (OSC 52)
+for that invocation only. In Rex → Settings → Terminal → Permissions,
 keep clipboard read access set to Ask and approve only trusted requests.
 Without the opt-in, Neovim uses the host's normal clipboard provider.
 
