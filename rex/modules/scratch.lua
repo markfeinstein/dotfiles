@@ -119,12 +119,12 @@ local function start_terminal(session_id, block_id, cwd)
   local helper, helper_err = rex.exec.start({
     "/bin/sh",
     "-c",
-    'sleep 0.75; exec "$1" --autostart=false send -s "$2" -b "$3" "$4"',
+    'sleep 0.75; exec "$1" --autostart=false send --submit -s "$2" -b "$3" -- "$4"',
     "scratch-start",
     rex_cli,
     session_id,
     block_id,
-    "exec /bin/sh -c " .. shell_quote(script) .. "\r",
+    "exec /bin/sh -c " .. shell_quote(script),
   }, {
     stdout = false,
     stderr = false,
