@@ -171,15 +171,18 @@ reuse an existing one. Old namespaces are not pruned automatically.
 verifies the namespace against real Neovim processes. `vim.loader.path` is an
 internal Neovim API, so keep that check passing when updating Neovim.
 
-Obsidian is the intentional exception: `nix/packages/obsidian-nvim.nix` pins
-[`markfeinstein/obsidian.nvim`](https://github.com/markfeinstein/obsidian.nvim)
-to a specific commit and source hash. Its locked npm dependencies are built by
-Nix and linked beside the plugin's local Bases worker; no runtime `npm install`
-is needed. Node.js is part of Neovim's core wrapped PATH even when web tooling
-is disabled. Update the revision/source hash together, and refresh `npmDepsHash`
-when the fork's `package-lock.json` changes. `checks.<system>.obsidian-bases`
-exercises the packaged worker through the configured Neovim; the existing
-`obsidian-capture` check covers capture/reference integration.
+The `obsidian-nvim` flake input follows
+[`markfeinstein/obsidian.nvim` on `main`](https://github.com/markfeinstein/obsidian.nvim/tree/main).
+A normal local `rebuild` updates it along with the other inputs. Use
+`rebuild --input obsidian-nvim` to update only the plugin, or `--no-update` to
+keep the versions in `flake.lock`. Restart Neovim after activation.
+
+Nix builds the Bases worker's dependencies from the same commit's
+`package-lock.json` and links them beside the worker. Neovim needs no network
+access or `npm install` to load the plugin. Node.js stays on Neovim's wrapped
+PATH even when web tooling is disabled. `checks.<system>.obsidian-bases` checks
+the plugin source and runs the packaged worker through the configured Neovim.
+The `obsidian-capture` check covers capture and reference integration.
 
 Neovim's wrapped runtime keeps core editor dependencies separate from optional
 Go, Rust, web, infrastructure, SQL, and document-rendering tool groups. All

@@ -1,22 +1,18 @@
 {
   buildNpmPackage,
-  fetchFromGitHub,
+  importNpmLock,
   obsidian-nvim,
+  src,
 }:
 let
-  revision = "7853809d57cbfe4843b0310c81985cac589a29ec";
-  version = "3.16.10-unstable-2026-11-17";
-  src = fetchFromGitHub {
-    owner = "markfeinstein";
-    repo = "obsidian.nvim";
-    rev = revision;
-    hash = "sha256-UzAcoVNXwV+Gp2sIR8zrwVA1Ypo/I9qZpseig9PfLSU=";
-  };
+  version = "unstable-${src.shortRev or "local"}";
   evaluator = buildNpmPackage {
     pname = "obsidian-nvim-bases-runtime";
     inherit version src;
-    npmDepsHash = "sha256-lru5XdCcN8SRGVhoWnYgIGDoLun0zuKDnjllZGtIZvo=";
+    npmDeps = importNpmLock { npmRoot = src; };
+    inherit (importNpmLock) npmConfigHook;
     npmFlags = [ "--ignore-scripts" ];
+    npmRebuildFlags = [ "--ignore-scripts" ];
     dontNpmBuild = true;
     installPhase = ''
       runHook preInstall
@@ -33,7 +29,7 @@ obsidian-nvim.overrideAttrs (old: {
     ln -s ${evaluator}/node_modules "$out/node_modules"
   '';
   passthru = (old.passthru or { }) // {
-    inherit revision;
+    revision = src.rev or "unknown";
   };
   meta = old.meta // {
     homepage = "https://github.com/markfeinstein/obsidian.nvim";

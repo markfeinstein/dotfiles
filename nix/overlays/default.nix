@@ -1,3 +1,4 @@
+{ obsidianNvimSrc }:
 final: prev:
 let
   upstreamPkgs = import final.path {
@@ -37,6 +38,7 @@ in
   vimPlugins = upstreamPkgs.vimPlugins // {
     obsidian-nvim = final.callPackage ../packages/obsidian-nvim.nix {
       inherit (upstreamPkgs.vimPlugins) obsidian-nvim;
+      src = obsidianNvimSrc;
     };
   };
   git-project = final.callPackage ../packages/git-project.nix { };

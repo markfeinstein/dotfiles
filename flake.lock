@@ -152,6 +152,23 @@
         "type": "github"
       }
     },
+    "obsidian-nvim": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797208266,
+        "narHash": "sha256-bChnQODE5ynqk/aSVVteVZGqLaGqUWrRHuq0KKV3gPk=",
+        "owner": "markfeinstein",
+        "repo": "obsidian.nvim",
+        "rev": "1a590e46032c582ae1aee68a7e6c4abdfe606a41",
+        "type": "github"
+      },
+      "original": {
+        "owner": "markfeinstein",
+        "ref": "main",
+        "repo": "obsidian.nvim",
+        "type": "github"
+      }
+    },
     "pi-subagents": {
       "flake": false,
       "locked": {
@@ -198,6 +215,7 @@
         "nix-darwin": "nix-darwin",
         "nix-homebrew": "nix-homebrew",
         "nixpkgs": "nixpkgs",
+        "obsidian-nvim": "obsidian-nvim",
         "pi-subagents": "pi-subagents",
         "rex-picker": "rex-picker",
         "yabai": "yabai"

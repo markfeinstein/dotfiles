@@ -6,6 +6,7 @@
   nix-homebrew,
   brew-src,
   neovim-nightly-overlay,
+  obsidian-nvim,
   rex-picker,
   yabai,
   pi-subagents,
@@ -20,7 +21,7 @@ let
     "x86_64-linux"
   ];
 
-  packageOverlay = import ./overlays;
+  packageOverlay = import ./overlays { obsidianNvimSrc = obsidian-nvim; };
   rexPickerOverlay = final: _prev: {
     rex-picker = rex-picker.packages.${final.stdenv.hostPlatform.system}.default.overrideAttrs (old: {
       patches = (old.patches or [ ]) ++ [ ./patches/rex-picker-history-run-hint.patch ];
@@ -504,6 +505,7 @@ let
                 modules = [ { dotfiles.neovim.tooling.web.enable = false; } ];
               };
             in
+            assert toString pkgs.vimPlugins.obsidian-nvim.src == toString obsidian-nvim;
             pkgs.runCommand "obsidian-bases-check" { } ''
               export HOME="$TMPDIR/home"
               export XDG_CONFIG_HOME="$HOME/.config"

@@ -29,6 +29,11 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
+    obsidian-nvim = {
+      url = "github:markfeinstein/obsidian.nvim/main";
+      flake = false;
+    };
+
     rex-picker = {
       url = "github:markfeinstein/rex-picker/main";
       inputs.nixpkgs.follows = "nixpkgs";
