@@ -50,24 +50,13 @@ local function copy_bounds(bounds)
 end
 
 local function open_terminal_layer(label, command, bounds, cwd)
-  -- With shell = "none", PATH comes from the invoking Rex app's environment.
-  -- Rex cannot probe a Nushell login shell, so use zsh's login environment,
-  -- which nix-darwin and Home Manager populate on the server's host.
-  local options = {
-    command = command,
-    shell = "/bin/zsh",
-  }
-  if cwd ~= nil then
-    options.cwd = cwd
-  end
-
   local result, err = rex.session.new_layer{
     bounds = bounds,
     focus = true,
     layout = rex.layout.block{
       flavor = terminal_shell,
       label = label,
-      options = options,
+      options = { command = command, cwd = cwd },
     },
   }
   if result == nil then
