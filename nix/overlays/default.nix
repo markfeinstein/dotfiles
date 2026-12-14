@@ -6,32 +6,6 @@ let
     inherit (final) config;
   };
 
-  # pi-sessions 0.25.0 calls pi.appendUsage(), which Pi added in 1.8.0, and
-  # nixpkgs still ships 1.7.0. This override retires itself once nixpkgs
-  # reaches 1.8.0; delete it then.
-  piVersion = "1.8.0";
-  piCodingAgent =
-    if final.lib.versionAtLeast prev.pi-coding-agent.version piVersion then
-      prev.pi-coding-agent
-    else
-      prev.pi-coding-agent.overrideAttrs (
-        finalAttrs: old: {
-          version = piVersion;
-          src = old.src.override {
-            tag = "v${piVersion}";
-            hash = "sha256-2ED0qTKjbaIRfHq5Y8Rj72gGQHsTWwtDz3/cT5MwHc0=";
-          };
-          npmDeps = old.npmDeps.overrideAttrs {
-            inherit (finalAttrs) src;
-            name = "${finalAttrs.pname}-${piVersion}-npm-deps";
-            outputHash = "sha256-Sl3iRL7kaEJZ7zOJV1iZarUYyw0wqAD+VrmXWK0mmC8=";
-          };
-          modelData = final.fetchurl {
-            url = "https://registry.npmjs.org/@earendil-works/pi-ai/-/pi-ai-${piVersion}.tgz";
-            hash = "sha256-X4sAL/Djj9e21GN8S8BmC6XQuDNQIBMmOCf9n0COvLw=";
-          };
-        }
-      );
 in
 {
   # Nightly Neovim must not change plugin/grammar check dependencies and cache keys.
@@ -45,7 +19,9 @@ in
   git-readonly = final.callPackage ../packages/git-readonly.nix { };
   marksman = final.callPackage ../packages/marksman-bin.nix { };
   pam-tid-look = final.callPackage ../packages/pam-tid-look.nix { };
-  pi-coding-agent = piCodingAgent.overrideAttrs (old: {
+  # Follow the latest Pi release provided by the updated nixpkgs input. Keep
+  # only the local compaction compatibility patch until Pi supports it natively.
+  pi-coding-agent = prev.pi-coding-agent.overrideAttrs (old: {
     # Remove once Pi supports percentage-based auto-compaction natively.
     patches = (old.patches or [ ]) ++ [ ./pi-compaction-threshold-percent.patch ];
   });
