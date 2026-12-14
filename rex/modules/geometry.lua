@@ -29,7 +29,7 @@ end
 rex.action{
   name = "adjust_pane_geometry",
   title = "Adjust Pane Geometry",
-  description = "Move or resize a floating pane, falling back to split resizing for tiled panes.",
+  description = "Resize a tiled or floating pane, or move a floating pane.",
   category = "Pane",
   keywords = "floating move resize geometry pane split",
   args = {
@@ -58,10 +58,12 @@ rex.action{
       error("the focused pane is not in a visible layer", 0)
     end
     if layer.kind ~= "floating" then
-      rex.client.queue("pane.resize", {
-        amount = args.amount,
-        direction = args.direction,
-      })
+      if args.operation == "resize" then
+        rex.client.queue("pane.resize", {
+          amount = args.amount,
+          direction = args.direction,
+        })
+      end
       return { floating = false }
     end
 

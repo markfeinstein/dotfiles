@@ -1,6 +1,7 @@
 return function(context)
   local prefix = context.prefix
   local password_picker_enabled = context.password_picker_enabled
+  local terminal_creator = context.terminal_creator
 
 -- Direct macOS overrides extend the built-in terminal workflow.
 rex.bind("cmd+l", "session.previous")
@@ -15,8 +16,30 @@ rex.bind("cmd+u", "open_url_picker")
 rex.bind("cmd+o", "file_picker")
 rex.bind("cmd+f", "find_in_pane")
 
+rex.action{
+  name = "send_ctrl_space",
+  title = "Send Ctrl-Space to Terminal",
+  description = "Send Ctrl-Space to the invoking terminal without starting another key sequence.",
+  category = "Pane",
+  run = function(ctx)
+    if ctx.block_id == nil then
+      return false
+    end
+    local result, err = rex.block.call(terminal_creator, "input", {
+      block_id = ctx.block_id,
+      parts = { { key = "ctrl+space" } },
+    })
+    if result == nil then
+      error(err, 0)
+    end
+    return true
+  end,
+}
+
 -- Ctrl-Space adds workflow shortcuts without repeating the Mac tab and split keys.
-prefix("ctrl+space", "pane.send_key", { key = "ctrl+space" })
+prefix("ctrl+space", "send_ctrl_space")
+-- Allow the same input without having to repeat the prefix chord.
+prefix("space", "send_ctrl_space")
 prefix("h", "client.key_hints.show")
 prefix("r", "client.mode.enter", { name = "resize" })
 prefix("shift+r", "client.config.reload")
@@ -51,36 +74,23 @@ prefix("alt+t", "client.tab_style.toggle")
 -- (the closing palette appears to cancel it), so give it a key.
 prefix("shift+/", "rex_docs_picker")
 
--- Resize mode stays active until Enter, Escape, or Q. Floating panes move
--- with unshifted directions and resize with shifted directions; tiled panes
--- retain their existing split-resize behavior.
+-- Arrows always resize; Shift takes a larger step and Option moves floats.
+-- Escape exits the mode without an explicit binding.
 rex.mode("resize", { exclusive = true })
-for _, item in ipairs({
-  { key = "h", direction = "left", amount = 5, operation = "move" },
-  { key = "j", direction = "down", amount = 2, operation = "move" },
-  { key = "k", direction = "up", amount = 2, operation = "move" },
-  { key = "l", direction = "right", amount = 5, operation = "move" },
-  { key = "left", direction = "left", amount = 5, operation = "move" },
-  { key = "down", direction = "down", amount = 2, operation = "move" },
-  { key = "up", direction = "up", amount = 2, operation = "move" },
-  { key = "right", direction = "right", amount = 5, operation = "move" },
-  { key = "shift+h", direction = "left", amount = 15, operation = "resize" },
-  { key = "shift+j", direction = "down", amount = 10, operation = "resize" },
-  { key = "shift+k", direction = "up", amount = 10, operation = "resize" },
-  { key = "shift+l", direction = "right", amount = 15, operation = "resize" },
-  { key = "shift+left", direction = "left", amount = 15, operation = "resize" },
-  { key = "shift+down", direction = "down", amount = 10, operation = "resize" },
-  { key = "shift+up", direction = "up", amount = 10, operation = "resize" },
-  { key = "shift+right", direction = "right", amount = 15, operation = "resize" },
-}) do
-  rex.bind("resize/" .. item.key, "adjust_pane_geometry", {
-    amount = item.amount,
-    direction = item.direction,
-    operation = item.operation,
-  })
+for _, direction in ipairs({ "left", "down", "up", "right" }) do
+  for _, step in ipairs({
+    { modifier = "", amount = 5, operation = "resize" },
+    { modifier = "shift+", amount = 15, operation = "resize" },
+    { modifier = "alt+", amount = 5, operation = "move" },
+  }) do
+    rex.bind("resize/" .. step.modifier .. direction, "adjust_pane_geometry", {
+      amount = step.amount,
+      direction = direction,
+      operation = step.operation,
+    })
+  end
 end
 rex.bind("resize/=", "pane.balance")
 rex.bind("resize/enter", "client.mode.exit")
-rex.bind("resize/q", "client.mode.exit")
 
 end

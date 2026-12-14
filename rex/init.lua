@@ -188,4 +188,5 @@ load_module("prompts")({
 load_module("bindings")({
   prefix = prefix,
   password_picker_enabled = password_picker_enabled,
+  terminal_creator = terminal_creator,
 })

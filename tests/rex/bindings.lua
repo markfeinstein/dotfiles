@@ -1,7 +1,17 @@
 -- Run from the repository root with lua tests/rex/bindings.lua.
-local bindings = {}
+local bindings, actions = {}, {}
+local key, target
+local terminal = "com.superlogical.terminal"
 
 rex = {
+  action = function(spec) actions[spec.name] = spec.run end,
+  block = {
+    call = function(creator, method, args)
+      assert(creator == terminal and method == "input" and #args.parts == 1)
+      key, target = args.parts[1].key, args.block_id
+      return { bytes_written = 1 }
+    end,
+  },
   bind = function(key, action, args)
     bindings[key] = { action = action, args = args }
   end,
@@ -13,6 +23,7 @@ dofile("rex/modules/bindings.lua")({
     rex.bind("ctrl+space>" .. key, action, args)
   end,
   password_picker_enabled = false,
+  terminal_creator = terminal,
 })
 
 assert(bindings["cmd+`"].action == "toggle_scratch_terminal")
@@ -54,9 +65,27 @@ local screen_copy = bindings["ctrl+space>shift+y"]
 assert(screen_copy.action == "open_url_picker" and screen_copy.args.mode == "copy"
   and screen_copy.args.scope == "screen")
 assert(bindings["ctrl+space>o"].action == "transpose_split")
+local function check_geometry(key, direction, amount, operation)
+  local binding = assert(bindings["resize/" .. key])
+  assert(binding.action == "adjust_pane_geometry" and binding.args.direction == direction
+    and binding.args.amount == amount and binding.args.operation == operation)
+end
+for _, direction in ipairs({ "left", "down", "up", "right" }) do
+  check_geometry(direction, direction, 5, "resize")
+  check_geometry("shift+" .. direction, direction, 15, "resize")
+  check_geometry("alt+" .. direction, direction, 5, "move")
+end
 assert(bindings["resize/="].action == "pane.balance")
-assert(bindings["ctrl+space>ctrl+space"].action == "pane.send_key")
-assert(bindings["ctrl+space>ctrl+space"].args.key == "ctrl+space")
+assert(bindings["resize/enter"].action == "client.mode.exit")
+assert(bindings["resize/escape"] == nil, "Let Rex handle Escape")
+assert(not actions.send_ctrl_space({}) and target == nil)
+for _, suffix in ipairs({ "ctrl+space", "space" }) do
+  key, target = nil, nil
+  local action = bindings["ctrl+space>" .. suffix].action
+  assert(action == "send_ctrl_space")
+  assert(actions[action]({ block_id = "block:origin" }))
+  assert(key == "ctrl+space" and target == "block:origin")
+end
 assert(bindings["ctrl+space>h"].action == "client.key_hints.show")
 assert(bindings["ctrl+space>shift+/"].action == "rex_docs_picker")
 assert(bindings["ctrl+space>`"] == nil)
