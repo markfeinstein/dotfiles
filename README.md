@@ -358,6 +358,9 @@ curl -fsSL https://raw.githubusercontent.com/markfeinstein/dotfiles/main/bin/boo
       --flake github:OWNER/work-dotfiles/main --auth-github
 ```
 
+Closing the last tab leaves the session in the sidebar. Open a new tab to
+use it again, or close the session explicitly to remove it.
+
 Rex 1.0 uses separate inactive-pane content and surface opacity controls;
 both default to 70%. Change them under Settings → Interface. To summon a
 terminal over other apps, record a global Quick Terminal shortcut in Settings

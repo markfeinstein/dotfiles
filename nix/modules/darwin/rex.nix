@@ -51,6 +51,7 @@ in
       "Workspace.appearance" = "system";
       "Workspace.interfaceStyle" = "useTheme";
       "Workspace.tabStyle" = "vertical";
+      "Workspace.lastTabCloseBehavior" = "keepSession";
       "Workspace.sidebarPosition" = "left";
       "Workspace.appIconVisibility" = "dockAndMenuBar";
       "Workspace.showsWindowOnLaunch" = true;
@@ -76,6 +77,9 @@ in
       "Workspace.smoothResizeEnabled" = true;
       "Workspace.terminalCursorStyle" = "block";
       "Workspace.terminalCursorStyleForced" = false;
+      "Workspace.terminalSmoothCursorMovement" = true;
+      "Workspace.terminalCursorRounded" = true;
+      "Workspace.terminalCursorThickness" = 1.5;
       "Workspace.terminalCursorBlinkIntervalMilliseconds" = 500;
       "Workspace.terminalCursorBlinkUsesCustomInterval" = true;
       "Workspace.terminalOptionKeyBehavior" = "automatic";
