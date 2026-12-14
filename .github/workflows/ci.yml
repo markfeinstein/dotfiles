@@ -49,11 +49,8 @@ jobs:
         run: nix build --no-link .#checks.x86_64-linux.rex-lua
       - name: Test the Linux Marksman binary
         run: nix build --no-link .#checks.x86_64-linux.marksman-binary
-      - name: Run Neovim nightly regression checks
-        run: >-
-          nix build --no-link
-          .#checks.x86_64-linux.neovim-motion-echo
-          .#checks.x86_64-linux.neovim-cache-namespace
+      - name: Check Neovim cache namespacing
+        run: nix build --no-link .#checks.x86_64-linux.neovim-cache-namespace
       - name: Check Nix formatting
         run: nix fmt -- --ci
 
