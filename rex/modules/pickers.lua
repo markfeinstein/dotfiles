@@ -7,7 +7,6 @@ return function(context)
   local terminal_native_navigation_blocks = context.terminal_native_navigation_blocks
   local process_cwd = context.process_cwd
   local rex_picker = context.rex_picker
-  local rex_gh_dash = context.rex_gh_dash
   local rex_capture = context.rex_capture
   local scrollback_editor = context.scrollback_editor
   local rex_lazygit = context.rex_lazygit
@@ -232,40 +231,6 @@ rex.action{
       },
       { 0.05, 0.05, 0.9, 0.9 }
     )
-  end,
-}
-
-rex.action{
-  name = "open_github_dashboard",
-  title = "Open GitHub Dashboard",
-  description = "Open gh-dash for the focused terminal's repository in a floating pane.",
-  category = "Pane",
-  keywords = "github pull request issue notification dashboard floating",
-  run = function(ctx)
-    if ctx.block_id == nil then
-      error("the GitHub dashboard needs a focused terminal pane", 0)
-    end
-
-    local process, process_err = rex.block.call(terminal_creator, "process")
-    if process == nil then
-      error(process_err, 0)
-    end
-
-    local cwd = process_cwd(process)
-    if cwd == nil then
-      error("unable to determine the focused terminal's working directory", 0)
-    end
-
-    local layer = open_terminal_layer(
-      "GitHub Dashboard",
-      { rex_gh_dash },
-      { 0.05, 0.05, 0.9, 0.9 },
-      cwd
-    )
-    for _, block_id in ipairs(layer.block_ids) do
-      terminal_native_navigation_blocks[block_id] = true
-    end
-    return layer
   end,
 }
 

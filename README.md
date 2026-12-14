@@ -443,8 +443,7 @@ connected Rex app.
 <kbd>Cmd</kbd>+<kbd>K</kbd> opens Rex's native session switcher.
 <kbd>Cmd</kbd>+<kbd>L</kbd> returns to the previous session.
 
-<kbd>Ctrl</kbd>+<kbd>Space</kbd> then <kbd>G</kbd> opens GitHub Dashboard;
-press <kbd>Shift</kbd>+<kbd>G</kbd> after the prefix for lazygit.
+<kbd>Ctrl</kbd>+<kbd>Space</kbd> then <kbd>G</kbd> opens lazygit.
 
 <kbd>Ctrl</kbd>+<kbd>Space</kbd> then <kbd>U</kbd> opens the URL picker for the
 live terminal screen only, not older output you scrolled up to. Use

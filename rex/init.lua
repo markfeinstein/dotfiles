@@ -7,7 +7,6 @@ local yabai = "/Applications/Yabai.app/Contents/MacOS/yabai"
 -- with a different home directory. Name them bare so that host's login PATH
 -- resolves them; Home Manager installs them in the user profile.
 local rex_picker = os.getenv("REX_PICKER_PATH") or "rex-picker"
-local rex_gh_dash = "rex-gh-dash"
 local rex_capture = "@rex_capture@"
 local scrollback_editor = "@scrollback_editor@"
 local rex_lazygit = "rex-lazygit"
@@ -167,7 +166,6 @@ load_module("pickers")({
   terminal_native_navigation_blocks = terminal_native_navigation_blocks,
   process_cwd = common.process_cwd,
   rex_picker = rex_picker,
-  rex_gh_dash = rex_gh_dash,
   rex_capture = rex_capture,
   scrollback_editor = scrollback_editor,
   rex_lazygit = rex_lazygit,

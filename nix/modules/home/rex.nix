@@ -69,10 +69,6 @@ let
   managedLazygit = config.programs.lazygit.package;
   managedNeovim = config.programs.neovim.finalPackage;
   rexPicker = pkgs.rex-picker;
-  rexGhDash = pkgs.runCommand "rex-gh-dash" { meta.mainProgram = "rex-gh-dash"; } ''
-    mkdir -p "$out/bin"
-    ln -s ${lib.getExe config.programs.gh-dash.package} "$out/bin/rex-gh-dash"
-  '';
   rexBundledCli = cfg.bundledCliPath;
   rexConfigSource =
     pkgs.runCommand "dotfiles-rex-config"
@@ -205,7 +201,6 @@ in
             rexCli
             rexOpen
             rexPicker
-            rexGhDash
             rexLazygit
             rexAcceptWorker
             rexRebuild
