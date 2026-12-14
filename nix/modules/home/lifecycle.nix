@@ -29,6 +29,10 @@ let
       pkgs.git
       pkgs.gnugrep
       pkgs.gnused
+    ]
+    ++ lib.optionals config.dotfiles.credentials.enable [
+      config.programs.gh.package
+      pkgs.pass
     ];
     text = commitModelDefault + githubTokenReferenceDefault + script;
   };
@@ -52,7 +56,7 @@ in
       example = "op://Private/Nix GitHub API token/password";
       description = ''
         Non-secret 1Password reference for a GitHub API token used only by
-        flake updates. A matching pass entry still takes precedence.
+        flake updates when neither a saved gh login nor a pass entry is used.
       '';
     };
   };

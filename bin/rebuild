@@ -99,8 +99,9 @@ Environment:
   DOTFILES_PROFILE, DOTFILES_PROFILE_FILE, DOTFILES_SOURCE_DIR, DOTFILES_HOST,
   DOTFILES_FLAKE, DOTFILES_PERSONAL_FLAKE, DOTFILES_WORK_FLAKE, DOTFILES_REPO,
   DOTFILES_COMMIT_MODEL (Pi model for commit subjects, such as openai/gpt-6.2-astra),
-  DOTFILES_NIX_GITHUB_TOKEN_ENTRY (preferred pass entry for Nix's GitHub API token;
-  defaults to github/nix-api-token), DOTFILES_NIX_GITHUB_TOKEN_REFERENCE
+  DOTFILES_NIX_GITHUB_TOKEN_ENTRY (personal updates sync the saved gh login to
+  github/nix-api-token; a different entry is read only and skips gh),
+  DOTFILES_NIX_GITHUB_TOKEN_REFERENCE
   (fallback 1Password secret reference; empty disables that lookup)
 HELP
 }
@@ -620,11 +621,24 @@ format_nix() {
 }
 
 run_flake_update() {
+  set +x
   local token nix_config status password_store entry_file credential_source
+  export -n token nix_config
 
   password_store=${PASSWORD_STORE_DIR:-$HOME/.password-store}
   entry_file="$password_store/$nix_github_token_entry.gpg"
-  if [[ -n "$nix_github_token_entry" && -e "$entry_file" ]]; then
+  # Keep custom entries and work profiles read-only. Never persist a CI token.
+  if [[ "$profile" == personal && "$nix_github_token_entry" == github/nix-api-token ]] \
+    && token=$(unset GH_TOKEN GITHUB_TOKEN GH_DEBUG; gh auth token --hostname github.com 2>/dev/null) \
+    && [[ -n "$token" && "$token" != *[[:space:]]* ]]; then
+    credential_source='GitHub CLI'
+    # Encryption needs only the public key. Use the same value for Nix below.
+    if [[ ! -s "$password_store/.gpg-id" && ! -s "$password_store/github/.gpg-id" ]]; then
+      printf 'rebuild: pass is not initialized; using gh without saving a copy\n' >&2
+    elif ! printf '%s\n' "$token" | pass insert --multiline --force "$nix_github_token_entry" >/dev/null; then
+      printf 'rebuild: could not save the gh login to pass; using it directly\n' >&2
+    fi
+  elif [[ -n "$nix_github_token_entry" && -e "$entry_file" ]]; then
     command -v pass >/dev/null 2>&1 \
       || fail "pass is unavailable for GitHub API token entry: $nix_github_token_entry"
     token=$(pass show "$nix_github_token_entry" 2>/dev/null) \

@@ -229,6 +229,45 @@ test_final_review_skips_input_updates() {
   printf 'ok final review skips input-only updates; other changes still ask\n'
 }
 
+test_github_login_sync() (
+  local marker="$root/gh-sync" profile=personal
+  local nix_github_token_entry=github/nix-api-token nix_github_token_reference=unused
+  export PASSWORD_STORE_DIR="$root/gh-store" NIX_CONFIG='warn-dirty = false'
+  export GH_TOKEN=EXAMPLE_CI GITHUB_TOKEN=EXAMPLE_CI
+  mkdir -p "$PASSWORD_STORE_DIR/github"
+  echo EXAMPLE_RECIPIENT >"$PASSWORD_STORE_DIR/.gpg-id"
+  touch "$PASSWORD_STORE_DIR/$nix_github_token_entry.gpg"
+  eval "$(awk '/^run_flake_update\(\) \{/,/^\}/' "$generated_rebuild")"
+  fail() { echo "FAIL gh sync: $*" >&2; exit 1; }
+  gh() {
+    echo gh >>"$marker"
+    [[ "$*" == 'auth token --hostname github.com' && -z ${GH_TOKEN+x}${GITHUB_TOKEN+x} ]] || return 1
+    printf 'EXAMPLE_LOGIN\n'
+  }
+  pass() {
+    local value
+    echo "$*" >>"$marker"
+    [[ "$*" == 'insert --multiline --force github/nix-api-token' ]] || return 1
+    read -r value
+    [[ "$value" == EXAMPLE_LOGIN ]] || return 1
+    return "${save_status:-0}"
+  }
+  nix() {
+    echo "$*" >>"$marker"
+    [[ "$NIX_CONFIG" == $'warn-dirty = false\nextra-access-tokens = github.com=EXAMPLE_LOGIN' ]]
+  }
+  run_flake_update nixpkgs >"$marker.log" 2>&1
+  [[ ! -s "$marker.log" && "$NIX_CONFIG" == 'warn-dirty = false' ]]
+  [[ $(<"$marker") == $'gh\ninsert --multiline --force github/nix-api-token\nflake update nixpkgs' ]]
+
+  save_status=1 run_flake_update >"$marker.log" 2>&1
+  grep -q 'could not save' "$marker.log"
+  PASSWORD_STORE_DIR="$root/uninitialized" run_flake_update >"$marker.log" 2>&1
+  grep -q 'not initialized' "$marker.log"
+  [[ $(grep -c '^insert ' "$marker") == 2 ]]
+  printf 'ok personal update encrypts the saved gh login and uses it directly even without a writable store\n'
+)
+
 test_github_token_injection() {
   local store="$root/password-store" marker="$root/github-token" args config
   mkdir -p "$store/github"
@@ -240,6 +279,8 @@ test_github_token_injection() {
     export NIX_CONFIG='warn-dirty = false'
     nix_github_token_entry=github/nix-api-token
     nix_github_token_reference=''
+    profile=work
+    gh() { touch "$marker.gh-called"; return 1; }
     fail() { printf 'FAIL GitHub token injection: %s\n' "$*" >&2; exit 1; }
     pass() {
       [[ "$*" == 'show github/nix-api-token' ]] || exit 1
@@ -249,6 +290,10 @@ test_github_token_injection() {
       printf '%s\n' "$*" >"$marker.args"
       printf '%s\n' "${NIX_CONFIG:-}" >"$marker.config"
     }
+    run_flake_update nixpkgs
+    [[ ! -e "$marker.gh-called" ]]
+    profile=personal
+    gh() { printf 'EXAMPLE_PARTIAL\n'; return 1; }
     run_flake_update nixpkgs
   )
 
@@ -276,6 +321,8 @@ test_onepassword_github_token_fallback() {
     export PASSWORD_STORE_DIR="$store"
     export NIX_CONFIG='warn-dirty = false'
     nix_github_token_entry=github/nix-api-token
+    profile=personal
+    gh() { printf 'invalid\noutput\n'; }
     nix_github_token_reference='op://Private/Nix GitHub API token/password'
     fail() { printf 'FAIL 1Password GitHub token: %s\n' "$*" >&2; exit 1; }
     op() {
@@ -311,7 +358,9 @@ test_missing_github_token_falls_back() {
     eval "$(awk '/^run_flake_update\(\) \{/,/^\}/' "$rebuild")"
     export PASSWORD_STORE_DIR="$store"
     export NIX_CONFIG='warn-dirty = false'
-    nix_github_token_entry=github/nix-api-token
+    profile=personal
+    gh() { touch "$marker.gh-called"; return 1; }
+    nix_github_token_entry=github/custom
     nix_github_token_reference=''
     fail() { printf 'FAIL GitHub token fallback: %s\n' "$*" >&2; exit 1; }
     pass() { touch "$marker.pass-called"; exit 1; }
@@ -322,7 +371,7 @@ test_missing_github_token_falls_back() {
     run_flake_update
   )
 
-  [[ ! -e "$marker.pass-called" \
+  [[ ! -e "$marker.pass-called" && ! -e "$marker.gh-called" \
     && "$(<"$marker.args")" == 'flake update' \
     && "$(<"$marker.config")" == 'warn-dirty = false' ]] || {
     printf 'FAIL GitHub token fallback: missing entry changed update behavior\n' >&2
@@ -349,6 +398,7 @@ test_generated_github_reference
 test_lockfile_commit_subject
 test_release_bump_commit_subject
 test_final_review_skips_input_updates
+test_github_login_sync
 test_github_token_injection
 test_onepassword_github_token_fallback
 test_missing_github_token_falls_back

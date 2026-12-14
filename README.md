@@ -482,17 +482,22 @@ and runs ShellCheck.
 
 ## GitHub login for flake updates
 
-The personal profile installs `import-gh-nix-token`. To use your saved GitHub
-CLI login for `rebuild` flake updates, check the active github.com account
-with `gh auth status`. If your local password store is new, initialize it with
-`pass init <your-GPG-fingerprint>` first. Then run `import-gh-nix-token`.
+On each local personal flake update, `rebuild` reads the saved github.com
+login once from `gh`, ignoring `GH_TOKEN` and `GITHUB_TOKEN`. It overwrites
+`github/nix-api-token` in `pass` with **all the login's permissions** and
+passes the same value directly to `nix flake update` without decrypting it.
+Check the active account with `gh auth status`. To keep a separate token,
+set `DOTFILES_NIX_GITHUB_TOKEN_ENTRY` to a different entry; like work profiles,
+this skips `gh` and never writes to `pass`.
 
-This copies the login with **all its permissions** into the local
-`github/nix-api-token` pass entry, which takes precedence over 1Password.
-It does not create a narrower token, change global Nix settings, or run during
-activation. After switching accounts or refreshing credentials, run
-`import-gh-nix-token --replace` to update the copy. Logging out of `gh`
-doesn't remove the copy; use `pass rm github/nix-api-token` for that.
+Initialize a new store with `pass init <your-GPG-fingerprint>`. Until then,
+or if saving fails, the update warns and uses the login directly. If no
+saved login is available, `rebuild` tries the existing pass entry, then the
+configured 1Password reference if the entry is absent. Logging out of `gh`
+doesn't remove the copy. Use `pass rm github/nix-api-token` to remove it or
+`import-gh-nix-token --replace` to refresh it manually.
+
+Remote builds, dry runs and `--no-update` skip this credential sync.
 
 ## Local workflow
 
