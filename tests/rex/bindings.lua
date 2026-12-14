@@ -79,13 +79,11 @@ assert(bindings["resize/="].action == "pane.balance")
 assert(bindings["resize/enter"].action == "client.mode.exit")
 assert(bindings["resize/escape"] == nil, "Let Rex handle Escape")
 assert(not actions.send_ctrl_space({}) and target == nil)
-for _, suffix in ipairs({ "ctrl+space", "space" }) do
-  key, target = nil, nil
-  local action = bindings["ctrl+space>" .. suffix].action
-  assert(action == "send_ctrl_space")
-  assert(actions[action]({ block_id = "block:origin" }))
-  assert(key == "ctrl+space" and target == "block:origin")
-end
+assert(bindings["ctrl+space>space"] == nil)
+local passthrough = bindings["ctrl+space>ctrl+space"].action
+assert(passthrough == "send_ctrl_space")
+assert(actions[passthrough]({ block_id = "block:origin" }))
+assert(key == "ctrl+space" and target == "block:origin")
 assert(bindings["ctrl+space>h"].action == "client.key_hints.show")
 assert(bindings["ctrl+space>shift+/"].action == "rex_docs_picker")
 assert(bindings["ctrl+space>`"] == nil)

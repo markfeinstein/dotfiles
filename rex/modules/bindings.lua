@@ -38,8 +38,6 @@ rex.action{
 
 -- Ctrl-Space adds workflow shortcuts without repeating the Mac tab and split keys.
 prefix("ctrl+space", "send_ctrl_space")
--- Allow the same input without having to repeat the prefix chord.
-prefix("space", "send_ctrl_space")
 prefix("h", "client.key_hints.show")
 prefix("r", "client.mode.enter", { name = "resize" })
 prefix("shift+r", "client.config.reload")
