@@ -403,7 +403,10 @@ validate_identity() {
 build_configuration() {
   log "Building $config"
   local output
-  local -a build_args=(--no-write-lock-file --no-link --print-out-paths)
+  # A configured binary cache can be temporarily unavailable (for example,
+  # during a cache gateway outage). Build from source rather than failing the
+  # whole rebuild when a substitute request returns an error.
+  local -a build_args=(--fallback --no-write-lock-file --no-link --print-out-paths)
   [[ "$source_mode" != remote ]] || build_args+=(--refresh)
   output=$(nix build "${build_args[@]}" "${nix_args[@]}" "$target") || fail 'build failed'
   [[ -x "$output/activate" ]] || fail "activation script missing: $output/activate"

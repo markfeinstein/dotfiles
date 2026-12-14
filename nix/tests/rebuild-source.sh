@@ -399,6 +399,31 @@ test_single_final_secret_scan() {
   printf 'ok staged secrets are scanned once after generated changes\n'
 }
 
+test_build_falls_back_when_substitute_fails() {
+  local built_path="$root/build-output" args_file="$root/build-args"
+  mkdir -p "$built_path"
+  : >"$built_path/activate"
+  chmod +x "$built_path/activate"
+  (
+    eval "$(awk '/^build_configuration\(\) \{/,/^\}/' "$rebuild")"
+    log() { :; }
+    fail() { printf 'FAIL build fallback: %s\n' "$*" >&2; exit 1; }
+    nix() { printf '%s\n' "$*" >"$args_file"; printf '%s\n' "$built_path"; }
+    source_mode=local
+    os=linux
+    config=personal
+    target=example#activationPackage
+    built_output=''
+    nix_args=()
+    build_configuration
+    [[ "$(<"$args_file")" == *'--fallback'* ]] || {
+      printf 'FAIL build fallback: nix build did not request --fallback\n' >&2
+      exit 1
+    }
+  )
+  printf 'ok rebuild falls back to a source build when a substitute fails\n'
+}
+
 test_generated_github_reference
 test_lockfile_commit_subject
 test_release_bump_commit_subject
@@ -408,6 +433,7 @@ test_github_token_injection
 test_onepassword_github_token_fallback
 test_missing_github_token_falls_back
 test_single_final_secret_scan
+test_build_falls_back_when_substitute_fails
 
 expect 'no persisted source uses the default' 'github:markfeinstein/dotfiles/main remote'
 
