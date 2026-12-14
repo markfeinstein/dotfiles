@@ -5,13 +5,23 @@ add to the global instructions and the `repository-workflow` skill.
 
 ## Local integration
 
-- Fast-forward `main` when possible. When `main` has advanced (commonly a
-  `rebuild` lockfile commit), a non-rewriting local merge commit is this
-  repository's established strategy; do not ask. Never drop `main`'s
-  `flake.lock` changes.
-- Standing approval: once a task's checks pass, merging into local `main` and
-  removing the task worktree and branch are pre-approved here. Push and rebuild
-  still require an explicit request.
+- Integrate each task branch as one single-parent commit on local `main`.
+  If the branch is already one commit directly on top of `main`, fast-forward
+  it. Otherwise, create a temporary integration branch and worktree from the
+  current `main` tip and run `git merge --squash <task-branch>` there. Leave
+  the original task branch unchanged.
+- Review the staged diff against `main` before committing with a Conventional
+  Commit subject. Preserve `main`'s `flake.lock` updates and stop on conflicts
+  or an unexpected diff. If there is no net change, report that `main` did not
+  move and do not create a commit.
+- Run the relevant checks on the resulting commit. Verify that its only parent
+  is the recorded `main` tip and that `main` has not moved, then fast-forward
+  with `wt step push --format=json main` from the verified worktree. If `main`
+  moves, stop and prepare and verify a fresh squash on the new tip. Do not
+  create a merge commit as a fallback.
+- Standing approval: once the checks pass, this local integration and removal
+  of the integrated task and temporary integration worktrees and branches are
+  pre-approved here. Push and rebuild still require an explicit request.
 - Exception: a separately and explicitly requested local `main` replacement
   with a history-rewrite candidate may use the guarded procedure in the
   `repository-workflow` skill. Standing integration approval does not authorize
