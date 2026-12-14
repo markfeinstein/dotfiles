@@ -366,7 +366,11 @@ curl -fsSL https://raw.githubusercontent.com/markfeinstein/dotfiles/main/bin/boo
 ```
 
 Closing the last tab leaves the session in the sidebar. Open a new tab to
-use it again, or close the session explicitly to remove it.
+use it again, or close the session explicitly to remove it. Press Cmd-Shift-T
+to undo a close within five minutes.
+
+The Rex web client origin allowlist is empty. On an existing installation,
+restart the Rex server after activation for the change to take effect.
 
 Rex 1.0 uses separate inactive-pane content and surface opacity controls;
 both default to 70%. Change them under Settings → Interface. To summon a

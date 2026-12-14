@@ -52,6 +52,7 @@ in
       "Workspace.interfaceStyle" = "useTheme";
       "Workspace.tabStyle" = "vertical";
       "Workspace.lastTabCloseBehavior" = "keepSession";
+      "Workspace.undoCloseSeconds" = 300;
       "Workspace.sidebarPosition" = "left";
       "Workspace.appIconVisibility" = "dockAndMenuBar";
       "Workspace.showsWindowOnLaunch" = true;
@@ -110,7 +111,8 @@ in
       "rex.server.automatic-restart-enabled" = true;
       "rex.server.block-plugin-reload-enabled" = false;
       "rex.server.run-mode" = "bundled";
-      "rex.server.web-client-origin-patterns" = [ "https://rex.superlogical.com" ];
+      # Clear the previously managed hosted origin on existing installations too.
+      "rex.server.web-client-origin-patterns" = [ ];
       "rex.agents.names-sessions" = true;
     };
   };
