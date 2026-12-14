@@ -4,10 +4,8 @@
 return function(context)
   local terminal_creator = context.terminal_creator
   local terminal_shell = context.terminal_shell
-  local terminal_command = context.terminal_command
   local process_cwd = context.process_cwd
   local normalized_process_name = context.normalized_process_name
-  local git_project = context.git_project
   local home = os.getenv("HOME") or ""
 
   local function prompt_failure(why, detail)
@@ -35,14 +33,25 @@ return function(context)
     return process and process_cwd(process) or nil
   end
 
+  local function session_output(argv, timeout)
+    local result, err = rex.exec.session(argv, { timeout = timeout })
+    if not result then error("Unable to run git-project on the session host: " .. tostring(err), 0) end
+    if result.timed_out then error("git-project timed out; check the session host before retrying", 0) end
+    if result.truncated then error("Incomplete git-project output; check the session host", 0) end
+    if not result.ok then error("git-project failed: " .. trim(result.output), 0) end
+    return result.output
+  end
+
   -- git-project lists every project under ~/dev as tab-separated rows:
   -- kind, path, project, space (the branch for a worktree), common Git dir.
   local function list_projects()
-    local result, err = rex.exec({ git_project, "list" }, { timeout = 15 })
-    if result == nil then error("Unable to run git-project: " .. tostring(err), 0) end
-    if not result.ok then error("git-project list failed: " .. trim(result.stderr), 0) end
+    -- Session execution captures rendered terminal text. Protect TSV tabs
+    -- from expansion to spaces before the output reaches the terminal.
+    local output = session_output({ "bash", "-o", "pipefail", "-c", "git-project list | jq -Rs ." }, 15)
+    local rows, err = rex.json.decode(output)
+    if type(rows) ~= "string" then error("Invalid git-project list output: " .. tostring(err), 0) end
     local worktrees, roots = {}, {}
-    for line in result.stdout:gmatch("[^\n]+") do
+    for line in rows:gmatch("[^\n]+") do
       local kind, path, project, space, git_dir =
         line:match("^([^\t]*)\t([^\t]*)\t([^\t]*)\t([^\t]*)\t([^\t]*)$")
       if kind == "worktree" then
@@ -93,9 +102,9 @@ return function(context)
       layout = rex.layout.block{
         flavor = terminal_shell,
         options = {
-          command = { terminal_command },
+          -- Resolve Nushell on that host, not via this config's Nix store.
+          command = { "nu" },
           cwd = path,
-          shell = "none",
         },
       },
     }
@@ -238,12 +247,9 @@ return function(context)
 
       -- An existing branch gets a worktree as is; a new one starts from the
       -- default branch, as git-project and Worktrunk decide.
-      local result, err = rex.exec({ git_project, "worktree", "--branch", branch, "--git-dir", root.git_dir },
-        { timeout = 180 })
-      if result == nil then error("Unable to run git-project: " .. tostring(err), 0) end
-      if not result.ok then error("git-project could not create the worktree: " .. trim(result.stderr), 0) end
+      local output = session_output({ "git-project", "worktree", "--branch", branch, "--git-dir", root.git_dir }, 180)
       local path
-      for line in result.stdout:gmatch("[^\n]+") do path = trim(line) end
+      for line in output:gmatch("[^\n]+") do path = trim(line) end
       if path == nil or path:sub(1, 1) ~= "/" then
         error("git-project did not report the new worktree's path", 0)
       end

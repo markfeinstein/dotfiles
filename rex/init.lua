@@ -11,7 +11,6 @@ local rex_gh_dash = "rex-gh-dash"
 local rex_capture = "@rex_capture@"
 local scrollback_editor = "@scrollback_editor@"
 local rex_lazygit = "rex-lazygit"
-local git_project = "@git_project@"
 -- Home Manager replaces this exact default for profiles that enable the
 -- personal password-store picker.
 local password_picker_enabled = false
@@ -196,9 +195,7 @@ load_module("prompts")({
   terminal_creator = terminal_creator,
   normalized_process_name = normalized_process_name,
   terminal_shell = terminal_shell,
-  terminal_command = terminal_command,
   process_cwd = common.process_cwd,
-  git_project = git_project,
 })
 
 load_module("bindings")({

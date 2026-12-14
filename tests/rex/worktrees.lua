@@ -18,11 +18,19 @@ rex = {
     pick = function(prompt) table.insert(picks, prompt); return pick_reply[1], pick_reply[2] end,
     input = function(prompt) table.insert(inputs, prompt); return input_reply[1], input_reply[2] end,
   },
-  exec = function(argv)
+  json = { decode = function(text)
+    assert(text == "encoded TSV")
+    return list_output
+  end },
+  exec = { session = function(argv, opts)
     table.insert(execs, argv)
-    if argv[2] == "list" then return { ok = true, stdout = list_output, stderr = "" } end
-    return { ok = true, stdout = create_output, stderr = "" }
-  end,
+    if argv[1] == "bash" then
+      assert(opts.timeout == 15 and argv[5] == "git-project list | jq -Rs .")
+      return { ok = true, output = "encoded TSV" }
+    end
+    assert(opts.timeout == 180)
+    return { ok = true, output = "Created worktree\r\n" .. create_output }
+  end },
   block = { call = function(_, method, args)
     assert(method == "process")
     return { foreground = { cwd = cwd_by_block[args.block_id] } }
@@ -38,9 +46,7 @@ rex = {
 dofile("rex/modules/prompts.lua")({
   terminal_creator = "com.superlogical.terminal",
   terminal_shell = "com.superlogical.terminal.shell",
-  terminal_command = "/bin/nu",
   process_cwd = function(process) return process.foreground.cwd end,
-  git_project = "/bin/git-project",
 })
 local switch, create = assert(actions.worktree_switch), assert(actions.worktree_create)
 
@@ -54,8 +60,8 @@ assert(items[2].title == "alpha · main" and items[3].title == "alpha · feat/x"
 -- No tab is in that worktree, so a labeled tab opens there.
 assert(result.opened and created[1].window_label == "alpha · feat/x")
 assert(created[1].layout.options.cwd == "/h/dev/alpha/feat-x")
-assert(created[1].layout.options.command[1] == "/bin/nu")
-assert(created[1].layout.options.shell == "none")
+assert(created[1].layout.options.command[1] == "nu")
+assert(created[1].layout.options.shell == nil)
 
 -- An existing plain tab wins over an agent tab in the same worktree.
 view = { windows = {
@@ -85,7 +91,7 @@ pick_reply = { "/h/dev/beta" }
 input_reply = { "  feat/new " }
 result = create({ session_id = "s", block_id = "block:me" })
 local argv = execs[#execs]
-assert(argv[1] == "/bin/git-project" and argv[2] == "worktree" and argv[4] == "feat/new")
+assert(argv[1] == "git-project" and argv[2] == "worktree" and argv[4] == "feat/new")
 assert(argv[5] == "--git-dir" and argv[6] == "/h/dev/beta/.git")
 assert(picks[#picks].items[1].id == "/h/dev/beta")
 assert(result.opened and created[#created].window_label == "beta · feat/new")
@@ -95,4 +101,12 @@ local before = #execs
 input_reply = { "../escape" }
 assert(not pcall(create, { session_id = "s", block_id = "block:me" }))
 assert(#execs == before + 1) -- only the list call ran
+-- Never show incomplete results or fall back to the local host.
+local count = #picks
+rex.exec.session = function() return { ok = true, truncated = true, output = "encoded TSV" } end
+local ok, err = pcall(switch, {})
+assert(not ok and err:find("Incomplete") and #picks == count)
+rex.exec.session = function() return nil, "missing session" end
+ok, err = pcall(switch, {})
+assert(not ok and err:find("missing session") and #picks == count)
 print("worktrees ok")
