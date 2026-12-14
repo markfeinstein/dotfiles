@@ -2,6 +2,7 @@
 local actions, picked, execs, queued = {}, nil, {}, {}
 local pick_reply = {}
 local html, blob_calls = "", 0
+local screen, chunk_size
 
 rex = {
   action = function(action) actions[action.name] = action.run end,
@@ -12,8 +13,16 @@ rex = {
     assert(creator == "com.superlogical.terminal" and args.block_id == "block:b")
     if method == "format" then
       assert(args.format == "html" and args.unwrap and args.trim)
-      if #html <= args.max_bytes then return { content = html } end
-      return { content = html:sub(1, args.max_bytes), id = 7, total = #html }
+      if screen then
+        local from = args.area.from
+        assert(from.tag == "active" and from.x == 0 and from.y == 0)
+        assert(args.area.to == nil)
+      else
+        assert(args.area == nil)
+      end
+      local limit = chunk_size or args.max_bytes
+      if #html <= limit then return { content = html } end
+      return { content = html:sub(1, limit), id = 7, total = #html }
     end
     assert(method == "blob_read" and args.id == 7)
     blob_calls = blob_calls + 1
@@ -95,4 +104,19 @@ pick_reply = { "1" }
 run({ block_id = "block:b" }, {})
 assert(#picked.items == 5 and picked.items[1].title == "old.example/3000" and picked.items[5].title == "old.example/2996")
 assert(blob_calls > 0 and blob_calls < 40)
+-- The live screen is formatted on the server, not sliced from scrollback.
+screen = true
+html = '<a href="https://screen.example/">Live</a>\n' .. string.rep("row\n", 8)
+blob_calls = 0
+assert(run({ block_id = "block:b" }, { scope = "screen" }))
+assert(blob_calls == 0 and picked.items[1].title == "Live")
+assert(queued[#queued].args.url == "https://screen.example/")
+chunk_size = 18 -- split inside the hyperlink
+assert(run({ block_id = "block:b" }, { scope = "screen", mode = "copy" }))
+assert(blob_calls == 1 and execs[#execs].opts.stdin == "https://screen.example/")
+html = "no links"
+assert(not run({ block_id = "block:b" }, { scope = "screen" }))
+assert(picked.title == "No links on the live screen")
+local ok, err = pcall(run, { block_id = "block:b" }, { scope = "unknown" })
+assert(not ok and err:find("scope must be", 1, true))
 print("url picker ok")

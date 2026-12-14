@@ -428,6 +428,11 @@ connected Rex app.
 <kbd>Cmd</kbd>+<kbd>S</kbd> or <kbd>Cmd</kbd>+<kbd>K</kbd> opens Rex's native
 session switcher. <kbd>Cmd</kbd>+<kbd>L</kbd> returns to the previous session.
 
+<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>U</kbd> opens the URL picker for the live
+terminal screen only, without formatting scrollback. This is the active screen,
+not older output you scrolled up to. To copy instead, run
+`rex do open_url_picker scope=screen mode=copy`.
+
 <kbd>Cmd</kbd>+<kbd>U</kbd> lists the HTTP(S) links in the focused pane's newest
 20,000 lines, newest first, including clickable terminal links, and opens the
 one you choose; <kbd>Ctrl</kbd>+<kbd>Space</kbd> then <kbd>Y</kbd> copies it instead.

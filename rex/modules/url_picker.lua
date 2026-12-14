@@ -1,6 +1,5 @@
--- Open or copy an HTTP(S) URL from the focused terminal's recent scrollback
--- in Rex's native prompt. This follows rex-picker's url adapter: plain URLs
--- and OSC 8 hyperlinks from the newest 20,000 lines, newest first.
+-- Open or copy an HTTP(S) URL from the live screen or recent scrollback.
+-- Include plain URLs and OSC 8 hyperlinks, newest first.
 --
 -- Rows show each URL without "https://" or "www.", cut in the middle when
 -- long. Native prompts appear on every connected Rex app, so any token in a
@@ -38,14 +37,18 @@ return function(context)
     return text:sub(position + 1)
   end
 
-  -- Reads the end of the terminal's HTML until it holds line_limit lines,
-  -- doubling the window and fetching only the newly exposed prefix.
-  local function capture_html(block_id)
+  local function capture_html(block_id, screen)
+    -- Limit formatting on the server, not just the bytes read from its blob.
     local first, err = rex.block.call(terminal_creator, "format", {
-      block_id = block_id, format = "html", trim = true, unwrap = true, max_bytes = 1024,
+      block_id = block_id, format = "html", trim = true, unwrap = true,
+      area = screen and { from = { tag = "active", x = 0, y = 0 } } or nil,
+      max_bytes = screen and 983040 or 1024,
     })
     if first == nil then error("Unable to read the terminal: " .. tostring(err), 0) end
-    if first.id == nil or first.total == nil then return last_lines(first.content or "", line_limit) end
+    local content = first.content or ""
+    if first.id == nil or first.total == nil then
+      return screen and content or last_lines(content, line_limit)
+    end
 
     local function read(start, finish)
       local parts, offset = {}, start
@@ -69,6 +72,9 @@ return function(context)
     end
 
     local total = first.total
+    if screen then return content .. read(#content, total) end
+
+    -- For scrollback, double the suffix until it holds line_limit lines.
     local start = math.max(0, total - 65536)
     local suffix = read(start, total)
     local newlines = count_newlines(suffix)
@@ -253,8 +259,8 @@ return function(context)
   end
 
   local modes = {
-    open = "Open URL from scrollback",
-    copy = "Copy URL from scrollback",
+    open = "Open URL",
+    copy = "Copy URL",
   }
 
   local function act(mode, url)
@@ -272,27 +278,32 @@ return function(context)
   rex.action{
     name = "open_url_picker",
     title = "Open URL from Scrollback",
-    description = "Choose an HTTP(S) URL from the focused terminal's newest 20,000 lines in a native picker, "
+    description = "Choose an HTTP(S) URL from the newest 20,000 lines or the live screen (scope=screen), "
       .. "then open it on the Rex client or copy it (mode=copy).",
     category = "Pane",
     keywords = "link url picker browser scrollback open copy native",
-    args = { mode = "string?" },
+    args = { mode = "string?", scope = "string?" },
     run = function(ctx, args)
       local mode = (args and args.mode) or "open"
+      local scope = (args and args.scope) or "scrollback"
+      if scope ~= "screen" and scope ~= "scrollback" then error("scope must be screen or scrollback", 0) end
+      local screen = scope == "screen"
       if modes[mode] == nil then error("mode must be open or copy; Rex does not support background opens on the client", 0) end
       if ctx.block_id == nil then error("the URL picker needs a focused terminal pane", 0) end
-      local candidates = M.extract(capture_html(ctx.block_id))
+      local candidates = M.extract(capture_html(ctx.block_id, screen))
       if #candidates == 0 then
         -- Rex has no notice API for actions, so say so in the picker itself
         -- rather than failing. It closes itself like a notice; choosing the
         -- row or pressing Escape closes it sooner.
         rex.ui.pick{
-          title = "No links in this pane",
+          title = screen and "No links on the live screen" or "No links in this pane",
           placeholder = "Closes by itself",
           items = { {
             id = "none",
-            title = "No HTTP or HTTPS links in the last " .. line_limit .. " lines",
-            subtitle = "Full-screen programs such as Pi and Neovim keep only what's on screen",
+            title = screen and "No HTTP or HTTPS links on screen"
+              or "No HTTP or HTTPS links in the last " .. line_limit .. " lines",
+            subtitle = screen and "Use Cmd-U to search scrollback"
+              or "Full-screen programs such as Pi and Neovim keep only what's on screen",
             icon = "link",
           } },
           timeout = 3,
@@ -300,7 +311,7 @@ return function(context)
         return false
       end
       local chosen, why, detail = rex.ui.pick{
-        title = modes[mode],
+        title = modes[mode] .. (screen and " from live screen" or " from scrollback"),
         placeholder = "Filter by link text, host, or path",
         items = M.items(candidates),
       }

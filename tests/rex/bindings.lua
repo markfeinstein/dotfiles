@@ -25,6 +25,9 @@ for index = 1, 9 do
   local binding = bindings["ctrl+space>" .. digit]
   assert(binding.action == "client.tab.goto" and binding.args.index == index)
 end
+assert(bindings["cmd+u"].action == "open_url_picker" and bindings["cmd+u"].args == nil)
+assert(bindings["cmd+shift+u"].action == "open_url_picker" and bindings["cmd+shift+u"].args.scope == "screen")
+assert(bindings["ctrl+space>y"].args.mode == "copy")
 assert(bindings["ctrl+space>n"].action == "client.tab.next")
 assert(bindings["ctrl+space>p"].action == "client.tab.previous")
 assert(bindings["ctrl+space>h"].action == "client.key_hints.show")
