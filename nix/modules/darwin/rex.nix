@@ -48,18 +48,24 @@ in
       SUEnableAutomaticChecks = true;
       SUScheduledCheckInterval = 3600.0;
 
-      "Workspace.appearance" = "system";
+      "Workspace.appearance" = "dark";
       "Workspace.interfaceStyle" = "useTheme";
+      "Workspace.animationStyle" = "snappy";
       "Workspace.tabStyle" = "vertical";
+      "Workspace.tabsFillAvailableSpace" = true;
       "Workspace.lastTabCloseBehavior" = "keepSession";
       "Workspace.undoCloseSeconds" = 300;
       "Workspace.sidebarPosition" = "left";
+      "Workspace.sidebarTextPointSize" = 14.0;
+      "Workspace.appIcon" = "shell";
       "Workspace.appIconVisibility" = "dockAndMenuBar";
       "Workspace.showsWindowOnLaunch" = true;
-      # Rex 1.0 independently fades inactive content and surfaces (both 70%
-      # by default). Let the current app own those sliders and pane material.
+      "Workspace.usesAdvancedCustomization" = true;
+      "Workspace.usesPaneGlass" = true;
+      "Workspace.showsSpecularHighlights" = false;
       "Workspace.paneDensity" = "comfortable";
       "Workspace.showsActivePaneBorder" = true;
+      "Workspace.activePaneBorderOpacity" = 1.0;
       "Workspace.showsPaneHeaders" = true;
       "Workspace.shellIconTheme" = "default";
       "Workspace.tabIconCount" = 3;
@@ -77,12 +83,14 @@ in
       "Workspace.terminalSmoothScrolling" = true;
       "Workspace.smoothResizeEnabled" = true;
       "Workspace.terminalCursorStyle" = "block";
-      "Workspace.terminalCursorStyleForced" = false;
+      "Workspace.terminalCursorStyleForced" = true;
       "Workspace.terminalSmoothCursorMovement" = true;
       "Workspace.terminalCursorRounded" = true;
-      "Workspace.terminalCursorThickness" = 1.5;
+      "Workspace.terminalCursorThickness" = 3.0;
       "Workspace.terminalCursorBlinkIntervalMilliseconds" = 500;
-      "Workspace.terminalCursorBlinkUsesCustomInterval" = true;
+      "Workspace.terminalCursorBlinkUsesCustomInterval" = false;
+      "Workspace.cursorShadersEnabled" = false;
+      "Workspace.cursorShader" = "warp";
       "Workspace.terminalOptionKeyBehavior" = "automatic";
       "Workspace.showsKeySequenceHints" = true;
 
@@ -93,11 +101,10 @@ in
       "Workspace.terminalCopyAnimation" = true;
       # Keep faint ANSI and truecolor text readable in the light theme.
       "Workspace.terminalImproveTextContrast" = true;
-      # Bold ANSI black uses Dawn's readable bright black instead of its pale overlay.
-      "Workspace.terminalBoldBrightColors" = "lightThemes";
+      "Workspace.terminalBoldBrightColors" = "off";
       # Remap ANSI white and other extended colors to the active theme.
       "Workspace.terminalUseThemePalette" = true;
-      "Workspace.terminalUsesDisplayP3" = false;
+      "Workspace.terminalUsesDisplayP3" = true;
 
       "Workspace.notificationPosition" = lib.mkDefault "top-center";
       "Workspace.sidebarShowsActivity" = false;
@@ -110,6 +117,9 @@ in
 
       "rex.client.remoteControl" = true;
       "rex.developer-mode-enabled" = true;
+      "Workspace.experiments.isAdvancedAppearanceEnabled" = true;
+      "Workspace.experiments.reflectsHighlightedEdges" = true;
+      "Workspace.experiments.terminalGridAnchor" = "bottom";
       "Workspace.experiments.usesNewQuickSwitcher" = true;
       "rex.server.tailnet-enabled" = cfg.tailnetEnable;
       "rex.server.automatic-restart-enabled" = true;
@@ -117,7 +127,7 @@ in
       "rex.server.run-mode" = "bundled";
       # Clear the previously managed hosted origin on existing installations too.
       "rex.server.web-client-origin-patterns" = [ ];
-      "rex.agents.names-sessions" = true;
+      "rex.agents.names-sessions" = false;
     };
   };
 }
