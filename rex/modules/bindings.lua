@@ -23,6 +23,7 @@ prefix("shift+r", "client.config.reload")
 if password_picker_enabled then
   prefix("shift+p", "password_picker")
 end
+prefix("shift+k", "ssh_key_manager")
 prefix("l", "session.previous")
 prefix("shift+l", "session.next")
 prefix("b", "client.sidebar.toggle")
