@@ -13,7 +13,7 @@ return function(context)
     run = function()
       return open_terminal_layer(
         "SSH Key Manager",
-        ssh_key_manager .. " interactive",
+        { ssh_key_manager, "interactive" },
         { 0.10, 0.10, 0.80, 0.80 }
       )
     end,
