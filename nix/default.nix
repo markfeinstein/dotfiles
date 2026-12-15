@@ -300,7 +300,8 @@ let
                 touch "$out"
               '';
           # Rex owns its agent skill: neither profile's Home Manager installs
-          # one, and both activations run the skill setup script.
+          # one, and both Darwin activations run the skill setup script. Rex is
+          # Darwin-only, so Linux homes have no Rex activation to check.
           rex-skill-setup =
             let
               homes = map (profile: homeConfigurations."${system}-${profile}".config) [
@@ -311,7 +312,7 @@ let
             assert lib.all (home: !(builtins.hasAttr ".agents/skills/rex/SKILL.md" home.home.file)) homes;
             assert lib.all (
               home: lib.hasInfix "-skill-setup \"$rex\"" home.home.activation.manageRexClient.data
-            ) homes;
+            ) (lib.optionals pkgs.stdenv.hostPlatform.isDarwin homes);
             pkgs.runCommand "rex-skill-setup-check"
               {
                 nativeBuildInputs = [
