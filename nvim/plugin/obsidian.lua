@@ -327,6 +327,11 @@ if package.loaded["obsidian"] == nil then
 	end, { nargs = "*", range = 2 })
 end
 
+-- Global: works from any buffer, and the proxy above loads obsidian.nvim first.
+if #vault_workspaces > 0 then
+	vim.keymap.set("n", "<leader>ot", "<cmd>Obsidian today<cr>", { desc = "Today's Daily Note" })
+end
+
 -- Obsidian vault autocmds deferred to avoid startup cost (obsidian is lazy-loaded).
 -- Hoisted navigation helpers avoid closure re-allocation on every BufEnter.
 local function _get_daily_date(bufnr)

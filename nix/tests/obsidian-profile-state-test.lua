@@ -38,6 +38,9 @@ end
 for _, lhs in ipairs({ "<leader>oq", "<leader>oa", "<leader>ol", "<leader>mq", "<leader>ma", "<leader>ml" }) do
 	assert(vim.fn.maparg(lhs, "n") == "", lhs .. " must not be mapped")
 end
+if not has_workspaces then
+	assert(vim.fn.maparg("<leader>ot", "n") == "", "<leader>ot must not be mapped without a workspace")
+end
 assert(_G._dotfiles_obsidian_refs_register == nil, "reference registration must stay disabled")
 
 print("PASS: Obsidian capture entry points remain inactive for " .. state)

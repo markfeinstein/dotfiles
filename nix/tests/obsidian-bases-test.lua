@@ -45,6 +45,10 @@ local function run()
 	vim.fn.writefile({ "![[Standalone.base]]" }, note)
 
 	assert(package.loaded["obsidian"] == nil, "obsidian.nvim should still be lazy before a vault file opens")
+	local today = vim.fn.maparg("<leader>ot", "n", false, true)
+	assert(today.buffer == 0, "<leader>ot must be global so it works outside the vault")
+	assert(today.rhs == "<cmd>Obsidian today<cr>", "<leader>ot must open today's daily note")
+	assert(today.desc == "Today's Daily Note", "<leader>ot must describe its Obsidian action")
 	vim.cmd.edit(vim.fn.fnameescape(definition))
 	assert(
 		vim.wait(3000, function()
