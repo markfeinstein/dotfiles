@@ -113,6 +113,10 @@ let
       '';
 in
 {
+  # This file may predate Home Manager ownership (for example, from a direct
+  # gh-dash install), so replace it when adopting the managed configuration.
+  xdg.configFile."gh-dash/config.yml".force = true;
+
   programs.gh-dash = {
     enable = true;
     package = ghDash;
