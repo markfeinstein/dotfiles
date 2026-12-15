@@ -19,30 +19,6 @@ def item-fields [vault_id: string, item_id: string, field: string] {
     [$direct, $sectioned] | uniq
 }
 
-def require-op-session [] {
-    let current = (op whoami | complete)
-    if $current.exit_code == 0 {
-        return
-    }
-
-    let signed_in = (op signin --raw | complete)
-    if $signed_in.exit_code != 0 {
-        fail "1Password CLI could not sign in through the desktop app; enable Integrate with 1Password CLI and try again"
-    }
-    let session = ($signed_in.stdout | str trim)
-    if $session == "" {
-        fail "1Password CLI returned an empty session; enable Integrate with 1Password CLI and try again"
-    }
-
-    # Keep the short-lived token only in this process tree. Rex's hidden
-    # terminal does not inherit OP_SESSION from the interactive Nushell pane.
-    $env.OP_SESSION = $session
-    let verified = (op whoami | complete)
-    if $verified.exit_code != 0 {
-        fail "1Password CLI sign-in did not establish a session for the SSH key manager"
-    }
-}
-
 def list-items [] {
     let result = (op item list --categories "SSH Key" --format json | complete)
     if $result.exit_code != 0 {
@@ -294,7 +270,6 @@ def interactive-compare-or-update [item: record, update: bool] {
 }
 
 def interactive [] {
-    require-op-session
     loop {
         let selected = (choose "SSH key manager" [
             "export\tExport a 1Password key to a local file"
@@ -328,10 +303,6 @@ def main [
 ] {
     if $action == "interactive" {
         return (interactive)
-    }
-
-    if $action in ["list", "fingerprint", "export", "compare", "update"] {
-        require-op-session
     }
 
     if $action == "list" {
