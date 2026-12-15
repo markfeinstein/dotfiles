@@ -174,6 +174,7 @@ load_module("pickers")({
 })
 
 load_module("ssh_keys")({
+  open_terminal_layer = open_terminal_layer,
   ssh_key_manager = ssh_key_manager,
 })
 

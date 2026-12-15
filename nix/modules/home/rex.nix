@@ -114,6 +114,7 @@ let
     runtimeInputs = [
       pkgs._1password-cli
       pkgs.coreutils
+      pkgs.fzf
       pkgs.jq
       pkgs.nushell
       pkgs.openssh

@@ -215,6 +215,110 @@ def path-info [path: string] {
     } | to json
 }
 
+def choose [title: string, lines: list<string>] {
+    if ($lines | is-empty) {
+        return null
+    }
+    let result = ($lines
+        | str join "\n"
+        | fzf --height=80% --layout=reverse --border --prompt $"($title)> "
+        | complete)
+    if $result.exit_code != 0 {
+        return null
+    }
+    let selection = ($result.stdout | str trim)
+    if $selection == "" { null } else { $selection }
+}
+
+def confirm-action [message: string] {
+    let answer = (input $"($message) [y/N] ")
+    ($answer | str lowercase | str trim) in ["y", "yes"]
+}
+
+def pause [] {
+    input "Press Enter to continue" | ignore
+}
+
+def select-item [action: string] {
+    let items = (list-items | from json)
+    let lines = ($items | each { |item|
+        $"($item.id)\t($item.vault_id)\t($item.title)\t($item.vault)"
+    })
+    let selected = (choose $"($action) · 1Password key" $lines)
+    if $selected == null {
+        return null
+    }
+    let fields = ($selected | split row "\t")
+    {
+        id: ($fields | get 0)
+        vault_id: ($fields | get 1)
+        title: ($fields | get 2)
+        vault: ($fields | get 3)
+    }
+}
+
+def ask-path [prompt: string] {
+    let value = (input $prompt | str trim)
+    if $value == "" { null } else { $value }
+}
+
+def interactive-export [item: record] {
+    let path = (ask-path $"Local path for ($item.title) [~/.ssh/key-name]: ")
+    if $path == null { return }
+    let info = (path-info $path | from json)
+    let fingerprint = (remote-fingerprint $item.vault_id $item.id)
+    let operation = if $info.exists { "Replace existing" } else { "Create" }
+    if not (confirm-action $"($operation) ($info.path) from ($item.vault) / ($item.title) ($fingerprint)?") {
+        return
+    }
+    print (export-key $item.id $item.vault_id $path true)
+    pause
+}
+
+def interactive-compare-or-update [item: record, update: bool] {
+    let path = (ask-path $"Local key for ($item.title) [~/.ssh/key-name]: ")
+    if $path == null { return }
+    let comparison = (compare-key $item.id $item.vault_id $path | from json)
+    print $"Local:      ($comparison.local_fingerprint)"
+    print $"1Password: ($comparison.remote_fingerprint)"
+    if not $update {
+        print (if $comparison.matches { "Fingerprints match" } else { "Fingerprints differ" })
+        pause
+        return
+    }
+    if not (confirm-action "Replace the 1Password private key with this local key?") {
+        return
+    }
+    print (update-item $item.id $item.vault_id $path)
+    pause
+}
+
+def interactive [] {
+    require-op-session
+    loop {
+        let selected = (choose "SSH key manager" [
+            "export\tExport a 1Password key to a local file"
+            "update\tUpdate a 1Password key from a local file"
+            "compare\tCompare local and 1Password fingerprints"
+        ])
+        if $selected == null {
+            return
+        }
+        let action = ($selected | split row "\t" | get 0)
+        let item = (select-item $action)
+        if $item == null {
+            return
+        }
+        if $action == "export" {
+            interactive-export $item
+        } else if $action == "update" {
+            interactive-compare-or-update $item true
+        } else {
+            interactive-compare-or-update $item false
+        }
+    }
+}
+
 def main [
     action: string = "help"
     item_id?: string
@@ -222,6 +326,10 @@ def main [
     path?: string
     --force (-f)
 ] {
+    if $action == "interactive" {
+        return (interactive)
+    }
+
     if $action in ["list", "fingerprint", "export", "compare", "update"] {
         require-op-session
     }
@@ -257,5 +365,5 @@ def main [
         return (update-item $item_id $vault_id $path)
     }
 
-    print "Usage: ssh-key-manager <list|path-info|fingerprint|export|compare|update> ..."
+    print "Usage: ssh-key-manager <interactive|list|path-info|fingerprint|export|compare|update> ..."
 }

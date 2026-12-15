@@ -402,9 +402,8 @@ Rex shows the available keys automatically after Ctrl-Space. Press
 Ctrl-Space again or press `h` to open the full key hints panel without
 ending the sequence.
 
-Press Ctrl-Space then Shift-K to open the SSH key manager. It uses nested
-native prompts, so use this direct binding rather than launching it from the
-command palette.
+Press Ctrl-Space then Shift-K to open the SSH key manager in a floating
+terminal. The **Manage SSH Keys…** command-palette action opens the same float.
 In native list search fields, Ctrl-J and Ctrl-K move the highlight down and
 up. Outside those lists they still navigate panes.
 
