@@ -45,7 +45,9 @@ let
     (rule ''${tool "kubectl"}(?!${rest}\s--dry-run(?:=(?:server|client))?${end})(?!${rest}\sauth\s+can-i${end})(?=${rest}\s(?:apply|create|delete|patch|replace|scale|autoscale|edit|label|annotate|drain|cordon|uncordon|taint|expose|run|set|rollout\s+(?:restart|undo|pause|resume))${end})'' "Kubernetes change")
     (rule ''${tool "(?:terraform|tofu)"}(?=${rest}\s(?:apply|destroy|import|taint|untaint|force-unlock|state\s+(?:rm|mv|push|replace-provider))${end})'' "Terraform state change")
     (rule ''${tool "helm"}(?!${rest}\s--dry-run${end})(?=${rest}\s(?:install|upgrade|uninstall|delete|rollback)${end})'' "Helm release change")
-    (rule ''${tool "aws"}(?!${rest}\s--dryrun${end})(?=${rest}\s(?:s3\s+(?:rm|mv|rb)${end}|s3\s+${copyTo "s3://"}|lambda\s+invoke${end}|(?:delete|terminate|put|update|create|remove|modify|attach|detach|run|start|stop|reboot|invoke|deregister|register|revoke|authorize|reset|restore|replace|cancel|send|publish|tag|untag)-[a-z0-9-]+${end}))'' "AWS change")
+    # `aws eks update-kubeconfig --kubeconfig FILE` only writes that local
+    # file; without `--kubeconfig` it edits ~/.kube/config and stays gated.
+    (rule ''${tool "aws"}(?!${rest}\s--dryrun${end})(?!(?=${rest}\seks\s+update-kubeconfig${end})${rest}\s--kubeconfig(?:=|\s+)[^\s;&|-])(?=${rest}\s(?:s3\s+(?:rm|mv|rb)${end}|s3\s+${copyTo "s3://"}|lambda\s+invoke${end}|(?:delete|terminate|put|update|create|remove|modify|attach|detach|run|start|stop|reboot|invoke|deregister|register|revoke|authorize|reset|restore|replace|cancel|send|publish|tag|untag)-[a-z0-9-]+${end}))'' "AWS change")
     (rule ''${tool "gsutil"}(?=${rest}\s(?:(?:rm|mv|rb|setmeta)${end}|${copyTo "gs://"}|(?:acl|defacl|iam|lifecycle|versioning|retention|label|cors|web|notification|kms|ubla|pap|requesterpays|logging|autoclass|rpo)\s+(?:set|ch)${end}))'' "Cloud Storage change")
     (rule ''${tool "gcloud"}(?=${rest}\s(?:(?:delete|undelete|create|update|patch|deploy|apply|cancel|resize|start|stop|reset|rm|mv|import|enable|disable|rollback|promote|set-iam-policy|add-iam-policy-binding|remove-iam-policy-binding)${end}|jobs\s+(?:run|execute)${end}|${copyTo "gs://"}))'' "Google Cloud change")
   ];

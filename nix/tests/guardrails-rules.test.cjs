@@ -302,6 +302,9 @@ const infraChanges = {
     "aws iam put-role-policy --role-name r",
     "aws ec2 terminate-instances --instance-ids i-1",
     "aws lambda invoke --function-name f out.json",
+    "aws eks update-kubeconfig --name c --profile p",
+    "aws eks update-kubeconfig --name c --kubeconfig /tmp/k; aws eks delete-cluster --name c",
+    "aws eks update-cluster-config --name c --kubeconfig /tmp/k",
   ],
   "Cloud Storage change": ["gsutil -m rm gs://b/p/**", "gsutil cp ./f gs://b/k", "gsutil iam ch user:x gs://b"],
   "Google Cloud change": [
@@ -345,6 +348,8 @@ test("infra reads and dry runs are not gated", () => {
     "aws s3 sync s3://b/prefix ./dir",
     "aws s3 rm s3://b/k --dryrun",
     "aws s3api list-objects-v2 --bucket b",
+    "aws eks update-kubeconfig --name c --profile p --kubeconfig /tmp/t/eks-prod",
+    "timeout 60 aws --profile p eks update-kubeconfig --name c --kubeconfig=$K",
     "gsutil ls gs://b",
     "gsutil cp gs://b/k ./local",
     "gcloud storage ls gs://b",
