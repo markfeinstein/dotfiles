@@ -16,6 +16,7 @@ local password_picker_enabled = false
 local terminal_creator = "com.superlogical.terminal"
 local terminal_shell = "com.superlogical.terminal.shell"
 local terminal_command = "@terminal_command@"
+local ssh_key_manager = "@ssh_key_manager@"
 local terminal_native_navigation_blocks = {}
 
 -- -S executes a script. Trust only checkpoint files from Neovim's private
@@ -170,6 +171,10 @@ load_module("pickers")({
   scrollback_editor = scrollback_editor,
   rex_lazygit = rex_lazygit,
   password_picker_enabled = password_picker_enabled,
+})
+
+load_module("ssh_keys")({
+  ssh_key_manager = ssh_key_manager,
 })
 
 load_module("url_picker")({

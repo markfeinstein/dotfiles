@@ -76,6 +76,7 @@ let
         rexCapture = lib.getExe rexCli;
         scrollbackEditor = lib.getExe managedNeovim;
         terminalCommand = lib.getExe pkgs.nushell;
+        sshKeyManager = lib.getExe rexSshKeyManager;
         nvimSessionsDir = lib.generators.toLua { } "${config.xdg.stateHome}/nvim/rex-sessions";
       }
       ''
@@ -85,6 +86,7 @@ let
           --replace-fail '@rex_capture@' "$rexCapture" \
           --replace-fail '@scrollback_editor@' "$scrollbackEditor" \
           --replace-fail '@terminal_command@' "$terminalCommand" \
+          --replace-fail '@ssh_key_manager@' "$sshKeyManager" \
           --replace-fail '"@nvim_sessions_dir@"' "$nvimSessionsDir" \
           --replace-fail \
             'local password_picker_enabled = false' \
@@ -105,6 +107,19 @@ let
       export EDITOR=${lib.escapeShellArg (lib.getExe managedNeovim)}
       ${selectRexFzfColors}
       exec ${lib.getExe pkgs.nushell} --no-config-file ${../../../bin/rex/history-picker.nu} "$@"
+    '';
+  };
+  rexSshKeyManager = pkgs.writeShellApplication {
+    name = "rex-ssh-key-manager";
+    runtimeInputs = [
+      pkgs._1password-cli
+      pkgs.coreutils
+      pkgs.jq
+      pkgs.nushell
+      pkgs.openssh
+    ];
+    text = ''
+      exec ${lib.getExe pkgs.nushell} --no-config-file ${../../../bin/rex/ssh-key-manager.nu} "$@"
     '';
   };
   rexCli = pkgs.writeShellApplication {
@@ -203,6 +218,7 @@ in
             rexLazygit
             rexAcceptWorker
             rexRebuild
+            rexSshKeyManager
           ];
           file = {
             ".local/bin/rex-history-picker".source = lib.getExe rexHistoryPicker;
@@ -225,6 +241,7 @@ in
           "rex/modules/pickers.lua".source = "${rexConfigSource}/modules/pickers.lua";
           "rex/modules/bindings.lua".source = "${rexConfigSource}/modules/bindings.lua";
           "rex/modules/prompts.lua".source = "${rexConfigSource}/modules/prompts.lua";
+          "rex/modules/ssh_keys.lua".source = "${rexConfigSource}/modules/ssh_keys.lua";
           "rex/modules/url_picker.lua".source = "${rexConfigSource}/modules/url_picker.lua";
           "rex/themes/Rose Pine".source = rexRosePineTheme;
           "rex/themes/Rose Pine Moon".source = rexRosePineMoonTheme;
