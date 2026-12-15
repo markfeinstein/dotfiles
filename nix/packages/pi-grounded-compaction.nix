@@ -2,27 +2,21 @@
   fetchurl,
   runCommand,
   writeText,
-  pi-coding-agent,
   # Written as the extension's config.json, which it reads from its own directory.
   config,
 }:
 let
-  version = "0.3.9";
+  version = "0.3.10";
   src = fetchurl {
     url = "https://registry.npmjs.org/pi-grounded-compaction/-/pi-grounded-compaction-${version}.tgz";
-    hash = "sha512-bMuSyN5LrYZYybw/L4ypWtdRlRX6Z0xRFFA/jdpNtzq5lxjSo1tZdJplwCANDAiHytP+99810uOgaaGh1s6aXA==";
+    hash = "sha512-90VrQqXO0dBP4ebgaLu1E6ro7UMklLurxTjXSlw9Sm916AQEPNUScm/TYRdxK7tvLRB+rK6pbjLh99xf4CeNNw==";
   };
   configFile = writeText "pi-grounded-compaction-config.json" (builtins.toJSON config);
 in
-# Pi supplies the host peers at load time, but its alias table has no entry for
-# the `@earendil-works/pi-ai/utils/estimate` subpath that retention.ts imports.
-# Link Pi's own pi-ai so Node resolves that one subpath; aliased imports still
-# map to Pi's copies. No npm install or lifecycle scripts.
+# Pi supplies the host peers at load time through its import aliases. No npm
+# install or lifecycle scripts.
 runCommand "pi-grounded-compaction-${version}" { } ''
-  mkdir -p "$out/node_modules/@earendil-works"
+  mkdir -p "$out"
   tar xf ${src} -C "$out" --strip-components=1
-  ln -s ${pi-coding-agent}/lib/node_modules/pi-monorepo/node_modules/@earendil-works/pi-ai \
-    "$out/node_modules/@earendil-works/pi-ai"
-  test -e "$out/node_modules/@earendil-works/pi-ai/dist/utils/estimate.js"
   cp ${configFile} "$out/extensions/grounded-compaction/config.json"
 ''

@@ -51,9 +51,11 @@ window (`compaction.modelOverrides`).
 
 ## Package notes
 
-Pi's import aliases don't cover the `@earendil-works/pi-ai/utils/estimate`
-subpath the extension imports, so the package links Pi's own `pi-ai` into its
-`node_modules`. Recheck that link when updating Pi or the package.
+The package unpacks the npm tarball without installing dependencies; Pi's
+import aliases supply `pi-ai` and `pi-coding-agent` at load time. Since 0.3.10
+the extension imports only aliased entry points, so it needs no link to Pi's
+`node_modules`. If a later release imports an unaliased subpath, the
+`pi-compaction` check fails to load it.
 
 `checks.<system>.pi-compaction` loads the packaged extension in Pi for the
 personal and both work configurations, parses each `config.json` with the
