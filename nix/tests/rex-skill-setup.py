@@ -15,7 +15,9 @@ COREUTILS = str(Path(shutil.which("timeout")).resolve().parent)
 
 # The fake rex reads its status from status.json and logs every setup call.
 # A setup marks the agent's items, and any harness sharing its skill path,
-# current, and records the session-naming choice, like the real CLI.
+# current, and records the session-naming choice, like the real CLI. Agents
+# named in stays-outdated keep their state, like a skill that Rex rewrites
+# for another harness right after.
 FAKE_REX = """#!PYTHON
 import json, signal, sys, time
 from pathlib import Path
@@ -38,13 +40,14 @@ with open(root / "setup.log", "a") as log:
 if "--dry-run" in args:
     sys.exit(0)
 agent = args[args.index("--agent") + 1]
+sticky = (root / "stays-outdated").read_text().split() if (root / "stays-outdated").exists() else []
 paths = {i.get("path") for h in status["harnesses"] if h["id"] == agent for i in h["items"] if i["kind"] == "skill"}
 for harness in status["harnesses"]:
     if harness["id"] == agent:
         harness["session_naming"] = "--session-naming=false" not in args
     for item in harness["items"]:
         if harness["id"] == agent or (item["kind"] == "skill" and item.get("path") in paths):
-            if item["state"] != "unsupported":
+            if item["state"] != "unsupported" and harness["id"] not in sticky:
                 item["state"] = "current"
 (root / "status.json").write_text(json.dumps(status))
 """.replace("PYTHON", sys.executable)
@@ -112,6 +115,58 @@ class SkillSetup(unittest.TestCase):
         self.status(claude="missing")
         self.assertEqual(self.run_script(DRY_RUN_CMD="echo")[0],
                          ["skill setup --agent claude --session-naming=false --dry-run"])
+
+    def write_skills(self, claude="stub\n", shared="stub\n"):
+        self.claude = self.home / ".claude/skills/rex"
+        self.shared = self.home / ".agents/skills/rex"
+        for path, text in ((self.claude, claude), (self.shared, shared)):
+            path.mkdir(parents=True)
+            (path / "SKILL.md").write_text(text)
+
+    def test_an_identical_claude_copy_becomes_a_link_to_the_shared_skill(self):
+        self.status(claude="current", pi="current")
+        self.write_skills()
+        self.assertEqual(self.run_script(), ([], ""))
+        self.assertTrue(self.claude.is_symlink())
+        self.assertEqual(os.readlink(self.claude), str(self.shared))
+        self.assertEqual((self.claude / "SKILL.md").read_text(), "stub\n")
+        # The link is current, so later runs leave it alone.
+        self.assertEqual(self.run_script(), ([], ""))
+        self.assertTrue(self.claude.is_symlink())
+
+    def test_a_different_or_cluttered_claude_copy_stays_a_copy(self):
+        self.status(claude="current", pi="current")
+        self.write_skills(claude="claude stub\n")
+        self.assertEqual(self.run_script(), ([], ""))
+        self.assertFalse(self.claude.is_symlink())
+        (self.claude / "SKILL.md").write_text("stub\n")
+        (self.claude / "notes.md").write_text("mine\n")
+        _, stderr = self.run_script()
+        self.assertIn("holds files besides SKILL.md", stderr)
+        self.assertFalse(self.claude.is_symlink())
+        self.assertTrue((self.claude / "notes.md").exists())
+
+    def test_no_link_without_a_detected_shared_harness_or_on_dry_run(self):
+        self.status(claude="current")
+        self.write_skills()
+        self.run_script()
+        self.assertFalse(self.claude.is_symlink())
+        self.status(claude="current", pi="current")
+        self.run_script(DRY_RUN_CMD="echo")
+        self.assertFalse(self.claude.is_symlink())
+
+    def test_a_link_that_stops_being_current_gets_its_own_copy_back(self):
+        self.status(claude="outdated", pi="current")
+        self.write_skills()
+        (self.claude / "SKILL.md").unlink()
+        self.claude.rmdir()
+        self.claude.symlink_to(self.shared)
+        (self.home / "stays-outdated").write_text("claude")
+        setups, stderr = self.run_script()
+        self.assertEqual(setups, ["skill setup --agent claude --session-naming=false"] * 2)
+        self.assertIn("gets its own copy again", stderr)
+        self.assertFalse(self.claude.is_symlink())
+        self.assertTrue((self.shared / "SKILL.md").exists())
 
     def test_failures_and_stalls_never_fail_activation(self):
         self.status(claude="missing")

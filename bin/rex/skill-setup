@@ -11,6 +11,9 @@
 # command that replaces it. Each rex call has a hard deadline, and the script
 # never fails activation.
 #
+# Afterwards it turns Claude's copy into a link to the shared ~/.agents copy
+# when the two are identical (see share_claude_skill).
+#
 # Usage: skill-setup REX_BIN JQ_BIN COREUTILS_BIN_DIR
 # Honors DRY_RUN_CMD (Home Manager's dry run); rex honors the agents' config
 # variables such as CLAUDE_CONFIG_DIR. REX_SKILL_SETUP_DEADLINE (default 30s)
@@ -70,4 +73,44 @@ for harness in $harnesses; do
     warn "rex skill setup failed or timed out for $harness; run it by hand: rex skill setup --agent $harness --session-naming=false"
   fi
 done
+
+# Pi reads ~/.agents/skills and, through the pi-code package, Claude's skills
+# directory as well, so Rex's two identical copies collide by name at every Pi
+# start. A link from Claude's copy to the shared one removes the collision
+# without taking the skill from Rex: Rex reports the link as current and
+# updates through it, Claude Code follows it, and Pi loads a file it reaches
+# two ways only once. Only a copy holding nothing but Rex's own SKILL.md,
+# byte-identical to the shared one, is replaced. If Rex later writes Claude a
+# different skill, the link stops being current and Rex gets its copy back.
+share_claude_skill() {
+  local report claude claude_state shared entries
+  report=$(status) || return 0
+  claude=$("$jq" -r '[.harnesses[] | select(.id == "claude" and .detected) | .items[] | select(.kind == "skill") | .path // empty][0] // empty' <<<"$report") || return 0
+  claude_state=$("$jq" -r '[.harnesses[] | select(.id == "claude") | .items[] | select(.kind == "skill") | .state][0] // empty' <<<"$report") || return 0
+  shared=$("$jq" -r --arg claude "$claude" '[.harnesses[] | select(.id != "claude" and .detected) | .items[] | select(.kind == "skill" and .state == "current" and .path != null and .path != $claude) | .path][0] // empty' <<<"$report") || return 0
+  [[ -n $claude && -n $shared ]] || return 0
+
+  if [[ -L $claude ]]; then
+    [[ $claude_state == current ]] && return 0
+    warn "$claude no longer matches the shared skill, so it gets its own copy again"
+    ${DRY_RUN_CMD:-} "$coreutils/rm" "$claude" || return 0
+    local args=(skill setup --agent claude --session-naming=false)
+    [[ -z ${DRY_RUN_CMD:-} ]] || args+=(--dry-run)
+    run_rex "${args[@]}" >/dev/null || warn "rex skill setup failed or timed out for claude; run it by hand: rex skill setup --agent claude --session-naming=false"
+    return 0
+  fi
+
+  [[ $claude_state == current && -d $claude && -f $shared/SKILL.md ]] || return 0
+  entries=$(shopt -s dotglob nullglob; cd "$claude" && printf '%s\n' *) || return 0
+  if [[ $entries != SKILL.md ]]; then
+    warn "$claude holds files besides SKILL.md, so it stays a separate copy and Pi reports a rex skill collision; move the other files out to let it become a link to $shared"
+    return 0
+  fi
+  [[ $(<"$claude/SKILL.md") == "$(<"$shared/SKILL.md")" ]] || return 0
+  ${DRY_RUN_CMD:-} "$coreutils/rm" "$claude/SKILL.md" &&
+    ${DRY_RUN_CMD:-} "$coreutils/rmdir" "$claude" &&
+    ${DRY_RUN_CMD:-} "$coreutils/ln" -s "$shared" "$claude" ||
+    warn "could not link $claude to $shared"
+}
+share_claude_skill
 exit 0
