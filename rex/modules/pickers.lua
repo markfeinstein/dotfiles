@@ -20,11 +20,33 @@ return function(context)
     return layer
   end
 
--- Rex consumes these chords before Neovim sees them. Forward CSI-u with
--- the Super modifier so the editor's own <D-...> mappings still apply.
-local function forward_command_key(key)
+local function is_neovim(name)
+  return name == "nvim" or name == "nvimx"
+end
+
+-- Let Rex encode the chord for the keyboard mode negotiated by Neovim.
+local function send_command_key(block_id, key)
+  return rex.block.call(terminal_creator, "input", {
+    block_id = block_id,
+    parts = { { key = "cmd+" .. key } },
+  })
+end
+
+local function forward_file_picker(block_id, name)
+  if is_neovim(name) then
+    local sent, err = send_command_key(block_id, "o")
+    if not sent then
+      error(err, 0)
+    end
+    if sent.bytes_written > 0 then
+      return true
+    end
+  end
+
+  -- Preserve CSI-u for other editors and modes that can't encode Cmd-O.
   local written, err = rex.block.call(terminal_creator, "write", {
-    data = ("\27[%d;9u"):format(string.byte(key)),
+    block_id = block_id,
+    data = "\27[111;9u",
   })
   if written == nil then
     error(err, 0)
@@ -41,11 +63,8 @@ rex.action{
     if ctx.block_id then
       local process = rex.block.call(terminal_creator, "process", { block_id = ctx.block_id })
       local name = process and normalized_process_name(process.foreground)
-      if name == "nvim" or name == "nvimx" then
-        local sent = rex.block.call(terminal_creator, "input", {
-          block_id = ctx.block_id,
-          parts = { { key = "cmd+f" } },
-        })
+      if is_neovim(name) then
+        local sent = send_command_key(ctx.block_id, "f")
         if sent and sent.bytes_written > 0 then
           return true
         end
@@ -67,14 +86,14 @@ rex.action{
       error("the file picker needs a focused terminal pane", 0)
     end
 
-    local process, process_err = rex.block.call(terminal_creator, "process")
+    local process, process_err = rex.block.call(terminal_creator, "process", { block_id = ctx.block_id })
     if process == nil then
       error(process_err, 0)
     end
 
     local foreground_name = normalized_process_name(process.foreground)
     if foreground_name ~= nil and editor_processes[foreground_name] then
-      return forward_command_key("o")
+      return forward_file_picker(ctx.block_id, foreground_name)
     end
     if foreground_name == nil or not file_picker_shells[foreground_name] then
       return false

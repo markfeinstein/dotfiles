@@ -11,11 +11,12 @@ rex = {
   block = {
     call = function(_, method, args)
       if method == "write" then
-        written = args.data
+        written = args
         return true
       end
       if method == "input" then
         input = args
+        if not input_result then return nil, "input failed" end
         return input_result
       end
       assert(method == "process")
@@ -64,6 +65,25 @@ assert(actions.find_in_pane.run(ctx) and queued == "client.find.open")
 input_result, queued = nil, nil
 assert(actions.find_in_pane.run(ctx) and queued == "client.find.open")
 
-actions.file_picker.run(ctx)
-assert(written == "\27[111;9u")
-print("PASS: picker inherits server login shell and preserves origin arguments")
+-- Cmd-O targets the invoking Neovim pane and must not also send raw bytes.
+for _, argv0 in ipairs({ "/bin/nvim-wrapped", "nvimx" }) do
+  foreground.argv0, queued, input, inspected = argv0, nil, nil, nil
+  input_result = { bytes_written = 8 }
+  assert(actions.file_picker.run(ctx))
+  assert(inspected.block_id == ctx.block_id and input.block_id == ctx.block_id)
+  assert(#input.parts == 1 and input.parts[1].key == "cmd+o")
+  assert(queued == nil and written == nil)
+end
+
+-- Do not resend after an error: only zero bytes confirms nothing was queued.
+input_result = nil
+local ok, err = pcall(actions.file_picker.run, ctx)
+assert(not ok and err == "input failed" and written == nil)
+input_result, input = { bytes_written = 0 }, nil
+assert(actions.file_picker.run(ctx) and input.parts[1].key == "cmd+o")
+assert(written.block_id == ctx.block_id and written.data == "\27[111;9u")
+
+foreground.argv0, input, written = "vim", nil, nil
+assert(actions.file_picker.run(ctx) and input == nil)
+assert(written.block_id == ctx.block_id and written.data == "\27[111;9u")
+print("PASS: picker preserves shell arguments and forwards Cmd-O with a zero-byte fallback")

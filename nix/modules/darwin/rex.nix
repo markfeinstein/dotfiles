@@ -83,7 +83,8 @@ in
       "Workspace.terminalSmoothScrolling" = true;
       "Workspace.smoothResizeEnabled" = true;
       "Workspace.terminalCursorStyle" = "block";
-      "Workspace.terminalCursorStyleForced" = true;
+      # Keep block as the default, but honor Neovim's mode-specific cursor shapes.
+      "Workspace.terminalCursorStyleForced" = false;
       "Workspace.terminalSmoothCursorMovement" = true;
       "Workspace.terminalCursorRounded" = true;
       "Workspace.terminalCursorThickness" = 3.0;
