@@ -122,6 +122,8 @@ in
       "Workspace.experiments.reflectsHighlightedEdges" = true;
       "Workspace.experiments.terminalGridAnchor" = "bottom";
       "Workspace.experiments.usesNewQuickSwitcher" = true;
+      # Prefer Rex's experimental Superlogical pairing network for remote hosts.
+      "Workspace.experiments.usesSuperlogicalNetworking" = true;
       "rex.server.tailnet-enabled" = cfg.tailnetEnable;
       "rex.server.automatic-restart-enabled" = true;
       "rex.server.block-plugin-reload-enabled" = false;
