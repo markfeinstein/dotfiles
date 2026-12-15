@@ -299,6 +299,32 @@ let
                 python ${./tests/rex-rebuild.py} ${../bin/rex/rebuild}
                 touch "$out"
               '';
+          # Rex owns its agent skill: neither profile's Home Manager installs
+          # one, and both activations run the skill setup script.
+          rex-skill-setup =
+            let
+              homes = map (profile: homeConfigurations."${system}-${profile}".config) [
+                "personal"
+                "work"
+              ];
+            in
+            assert lib.all (home: !(builtins.hasAttr ".agents/skills/rex/SKILL.md" home.home.file)) homes;
+            assert lib.all (
+              home: lib.hasInfix "-skill-setup \"$rex\"" home.home.activation.manageRexClient.data
+            ) homes;
+            pkgs.runCommand "rex-skill-setup-check"
+              {
+                nativeBuildInputs = [
+                  pkgs.coreutils
+                  pkgs.jq
+                  pkgs.python3
+                ];
+              }
+              ''
+                export PATH="${pkgs.bashNonInteractive}/bin:$PATH"
+                python ${./tests/rex-skill-setup.py} ${../bin/rex/skill-setup}
+                touch "$out"
+              '';
           rex-worker-labels =
             pkgs.runCommand "rex-worker-labels-check"
               {

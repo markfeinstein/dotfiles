@@ -190,10 +190,9 @@ in
           }
         ];
 
-        dotfiles = {
-          rex.finalConfigSource = rexConfigSource;
-          pi.skills = lib.mkAfter [ "rex" ];
-        };
+        # Rex installs and updates its own agent skill (see manageRexClient);
+        # a Home Manager copy would block `rex skill setup` as foreign.
+        dotfiles.rex.finalConfigSource = rexConfigSource;
 
         home = {
           # init.lua runs these by bare name on the session's server host.
@@ -254,6 +253,9 @@ in
             ssh_config=${lib.escapeShellArg "${config.home.homeDirectory}/.ssh/config"}
             preference_domain=com.superlogical.rex
             working_status_args='{"dock_badge":false,"notifications":true,"sound":false,"sound_name":"loading","tabs":true}'
+            skill_setup() {
+              ${pkgs.bash}/bin/bash ${../../../bin/rex/skill-setup} "$rex" ${lib.getExe pkgs.jq} ${pkgs.coreutils}/bin
+            }
             rose_pine_themes=(
               ${lib.escapeShellArg "${config.xdg.configHome}/rex/themes/${rexOtherDarkThemeName}"}
               ${lib.escapeShellArg "${config.xdg.configHome}/rex/themes/Rose Pine Dawn"}
@@ -273,9 +275,9 @@ in
               exit 1
             elif [ -n "''${DRY_RUN_CMD:-}" ]; then
               "$rex" terminfo setup --dry-run --json
-              echo "Would install Rex's Claude Code skill and hooks without session naming"
+              DRY_RUN_CMD="$DRY_RUN_CMD" skill_setup
               echo "Would reload Rex config when a local server is running"
-              echo "Would configure working-status activity in each connected Rex app on this Mac"
+              echo "Would configure working-status activity and turn off Autobalance splits in each connected Rex app on this Mac"
               echo "Would import the managed Rosé Pine themes in each connected Rex app on this Mac"
             else
               if ! terminfo_output="$("$rex" terminfo setup --json)"; then
@@ -283,11 +285,9 @@ in
                 exit 1
               fi
 
-              # Home Manager supplies the shared Rex skill for Pi and OpenCode.
-              # Claude Code also needs Rex's native hooks in its own configuration.
-              if ! "$rex" skill setup --agent claude --session-naming=false; then
-                echo "Could not configure Rex integration for Claude Code; see the setup output above" >&2
-              fi
+              # Rex's own skill and hooks for every detected agent harness,
+              # replacing only Nix-managed leftovers; never fails activation.
+              DRY_RUN_CMD= skill_setup
 
               # Checking the installed Lua needs no server. Never mistake a bad
               # config for a stopped server, or hide a running server's error.
@@ -310,6 +310,13 @@ in
                     do client.setting.notifications.activity.status_working \
                     --args "$working_status_args" >/dev/null 2>&1; then
                     echo "Skipping Rex working-status activity setup: $client_id did not respond" >&2
+                  fi
+
+                  # The preference key alone does not reach a running app.
+                  if ! "$rex" --autostart=false --timeout 5s -C "$client_id" \
+                    do client.setting.interface.splits_focus.autobalance \
+                    --args '{"value":false}' >/dev/null 2>&1; then
+                    echo "Skipping Rex Autobalance splits setup: $client_id did not respond" >&2
                   fi
 
                   for theme_path in "''${rose_pine_themes[@]}"; do

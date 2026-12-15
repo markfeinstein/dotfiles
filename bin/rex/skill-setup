@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# Keep Rex's own skill and hooks installed for every agent harness Rex detects
+# (Claude Code, Codex, OpenCode, Pi), with session naming off.
+#
+# For each detected harness whose skill or hooks are not current, or whose
+# session naming is on, this runs `rex skill setup --agent ID
+# --session-naming=false`. It never passes --force: once Home Manager stops
+# linking its own copy into ~/.agents/skills/rex, the old links dangle or
+# disappear, and Rex reports those skills as missing and installs over them.
+# A skill named rex that someone made by hand stays theirs; this prints the
+# command that replaces it. Each rex call has a hard deadline, and the script
+# never fails activation.
+#
+# Usage: skill-setup REX_BIN JQ_BIN COREUTILS_BIN_DIR
+# Honors DRY_RUN_CMD (Home Manager's dry run); rex honors the agents' config
+# variables such as CLAUDE_CONFIG_DIR. REX_SKILL_SETUP_DEADLINE (default 30s)
+# is for tests.
+set -u
+
+rex=$1
+jq=$2
+coreutils=$3
+deadline=${REX_SKILL_SETUP_DEADLINE:-30s}
+
+warn() { echo "Rex agent skill: $*" >&2; }
+# TERM at the deadline, then KILL five seconds later if rex ignores it.
+run_rex() { "$coreutils/timeout" --kill-after=5s "$deadline" "$rex" --autostart=false "$@" </dev/null; }
+status() { run_rex skill status --json 2>/dev/null; }
+
+if [[ ! -x $rex ]]; then
+  warn "skipped, the bundled Rex CLI is not installed"
+  exit 0
+fi
+
+if ! report=$(status); then
+  warn "skipped, rex skill status failed or timed out"
+  exit 0
+fi
+if ! harnesses=$("$jq" -r '.harnesses[] | select(.detected) | .id' <<<"$report"); then
+  warn "skipped, could not read the rex skill status report"
+  exit 0
+fi
+
+for harness in $harnesses; do
+  # Fresh state each time: harnesses share ~/.agents/skills, so one setup can
+  # already have fixed the next harness's skill.
+  if ! report=$(status); then
+    warn "skipped $harness, rex skill status failed or timed out"
+    continue
+  fi
+  # "skill current", "hook missing", ...; hooks a harness cannot have are
+  # unsupported. A last line "naming on" when session naming is enabled.
+  if ! states=$("$jq" -r --arg id "$harness" '.harnesses[] | select(.id == $id) |
+      (.items[] | select(.state != "unsupported") | "\(.kind) \(.state)"),
+      (select(.session_naming == true) | "naming on")' <<<"$report") ||
+    ! skill=$("$jq" -r --arg id "$harness" '[.harnesses[] | select(.id == $id) | .items[] | select(.kind == "skill") | .path][0] // empty' <<<"$report"); then
+    warn "skipped $harness, could not read the rex skill status report"
+    continue
+  fi
+  grep -qv ' current$' <<<"$states" || continue
+
+  if grep -qx 'skill foreign' <<<"$states"; then
+    warn "the $harness skill ${skill:-(no path)} was not installed by Rex, so it was left alone; replace it with: rex skill setup --agent $harness --force --session-naming=false"
+    continue
+  fi
+
+  args=(skill setup --agent "$harness" --session-naming=false)
+  [[ -z ${DRY_RUN_CMD:-} ]] || args+=(--dry-run)
+  if ! run_rex "${args[@]}"; then
+    warn "rex skill setup failed or timed out for $harness; run it by hand: rex skill setup --agent $harness --session-naming=false"
+  fi
+done
+exit 0
