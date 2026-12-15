@@ -19,6 +19,13 @@ def item-fields [vault_id: string, item_id: string, field: string] {
     [$direct, $sectioned] | uniq
 }
 
+def require-op-session [] {
+    let result = (op whoami | complete)
+    if $result.exit_code != 0 {
+        fail "1Password CLI is not signed in; run `op signin` before using the SSH key manager"
+    }
+}
+
 def list-items [] {
     let result = (op item list --categories "SSH Key" --format json | complete)
     if $result.exit_code != 0 {
@@ -198,6 +205,10 @@ def main [
     path?: string
     --force (-f)
 ] {
+    if $action in ["list", "fingerprint", "export", "compare", "update"] {
+        require-op-session
+    }
+
     if $action == "list" {
         return (list-items)
     }
