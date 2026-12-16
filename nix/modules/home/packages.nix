@@ -28,12 +28,14 @@ in
     pkgs.markdownlint-cli
     pkgs.opencode
     pkgs.openssl
+    pkgs.presenterm
     # macOS's /usr/bin/python3 is 3.9, which rejects the f-strings agents
     # write for 3.12+ (PEP 701).
     pkgs.python3
     pkgs.shellcheck
     pkgs.tokei
     pkgs.tree
+    pkgs.typst
     pkgs.wget
     gnuTimeout
     (requirePackage "git-project")
