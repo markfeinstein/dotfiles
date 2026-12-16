@@ -50,8 +50,13 @@ cleanup. Push, activation, and deployment always need an explicit request.
    branch; otherwise it stays local. Concerns that edit the same files stay
    with one writer, and a delegated writer never splits its task further.
 5. **Implement one concern at a time.** Keep its code, tests, documentation, and
-   generated artifacts together. Stage exact hunks, or a whole file only when
-   every change belongs to the concern, and amend them into the seed. Run focused
+   generated artifacts together. When an automated test can cover a behavior
+   change or bug fix, work red, green, refactor: use or write a test and see it
+   fail for the expected reason, make the smallest change that passes, then
+   clean up the concern's code and tests while they stay green. For behavior
+   changes and bug fixes, report the red and green output or why no automated
+   test applies. Stage exact hunks, or a whole file only when every change
+   belongs to the concern, and amend them into the seed. Run focused
    verification before starting another concern.
 6. **Fold corrections deliberately.** Amend `HEAD` when it owns the correction.
    For an earlier task-owned unpublished commit, use a targeted `fixup!` commit
