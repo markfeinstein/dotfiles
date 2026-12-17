@@ -61,7 +61,8 @@ let
   commonPackageSpecs = [
     powerlinePackageSource
     "npm:@aliou/pi-guardrails"
-    (toString (pkgs.callPackage ../../packages/rpiv-ask-user-question.nix { }))
+    # Load only the extension, not the bundled decision-gating skill.
+    "${pkgs.callPackage ../../packages/pi-ask-user.nix { }}/index.ts"
     (toString (pkgs.callPackage ../../packages/rpiv-todo.nix { }))
     "git:github.com/earendil-works/pi-claude-code"
     "npm:pi-intercom"
@@ -418,17 +419,6 @@ in
         };
         ".pi/agent/extensions/mcp-permissions.ts".source = agentsRoot + "/extensions/mcp-permissions.ts";
         ".pi/agent/extensions/mcp-permissions.json".source = mcpPermissionConfig;
-        ".config/rpiv-ask-user-question/config.json".text = builtins.toJSON {
-          guidance = {
-            description = "Ask structured questions only when a blocking decision is required.";
-            promptSnippet = "Ask structured questions when ambiguity blocks progress";
-            promptGuidelines = [
-              "Use ask_user_question only when ambiguity blocks progress; batch all questions into one call."
-              "Offer 2-4 distinct options, put the recommendation first, and never add Other or Type something."
-              "Use multiSelect only when choices can combine; use previews only for concrete artifacts."
-            ];
-          };
-        };
         ".pi/agent/prompts/review-only.md".source = agentsRoot + "/prompts/review-only.md";
         ".pi/agent/prompts/ship.md".source = agentsRoot + "/prompts/ship.md";
         ".pi/agent/prompts/handoff.md".source = agentsRoot + "/prompts/handoff.md";

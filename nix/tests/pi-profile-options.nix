@@ -8,6 +8,8 @@ let
   settings = config: config.programs.pi-coding-agent.settings;
   extend = modules: (home.extendModules { inherit modules; }).config;
   base = home.config;
+  questionSpecs = config: lib.filter (lib.hasInfix "pi-ask-user") (settings config).packages;
+  questionPlugin = lib.findFirst (lib.hasSuffix "/index.ts") null (questionSpecs base);
 
   usage = extend [ { dotfiles.pi.usageDashboard.enable = true; } ];
   isUsage = lib.hasInfix "pi-usage-extension";
@@ -99,6 +101,21 @@ let
 in
 assert (settings base).powerline.git.polling == "branch";
 assert (settings base).sessions.autoTitle.model == "session";
+assert lib.assertMsg (questionPlugin != null) "Pi must load the pi-ask-user extension entry point";
+assert lib.all (config: (questionSpecs config) == [ questionPlugin ]) [
+  base
+  personal.config
+];
+assert lib.all
+  (
+    config:
+    !(lib.any (lib.hasInfix "rpiv-ask-user-question") (settings config).packages)
+    && !(config.home.file ? ".config/rpiv-ask-user-question/config.json")
+  )
+  [
+    base
+    personal.config
+  ];
 assert !(lib.any isUsage (settings base).packages);
 assert builtins.length usageSpecs == 1;
 assert lib.hasPrefix builtins.storeDir (builtins.head usageSpecs);
@@ -149,5 +166,6 @@ assert bridgeOverride.subagents.agentOverrides.oracle.thinking == "xhigh";
 assert bridgeOverride.subagents.agentOverrides.oracle.model == "claude-bridge/claude-opus-5-5";
 pkgs.runCommand "pi-profile-options-check" { } ''
   test -f ${builtins.head usageSpecs}/package.json
+  test -f ${questionPlugin}
   touch "$out"
 ''

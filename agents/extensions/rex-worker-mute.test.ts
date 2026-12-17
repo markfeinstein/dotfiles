@@ -47,8 +47,8 @@ test("a worker tab is muted while it works and unmuted for questions and when it
   await registerWorkerMute(pi, { env, run });
   await emit("agent_start");
   await emit("tool_execution_start", { toolName: "read" });
-  await emit("tool_execution_start", { toolName: "ask_user_question" });
-  await emit("tool_execution_end", { toolName: "ask_user_question" });
+  await emit("tool_execution_start", { toolName: "ask_user" });
+  await emit("tool_execution_end", { toolName: "ask_user" });
   await emit("agent_settled");
   await emit("agent_start");
   await emit("session_shutdown");

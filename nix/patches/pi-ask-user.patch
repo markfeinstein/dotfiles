@@ -1,0 +1,71 @@
+Backport native blocked status from upstream commit
+432e720fe4ed85c016b688b6812c1ea0da225e56 (drop the first three hunks
+once a release includes it). Keep question guidance scoped to decisions
+that block progress.
+
+--- a/index.ts
++++ b/index.ts
+@@ -520,12 +520,23 @@
++/** Pi's native waiting-for-input status (OSC 7501). */
++const ASK_BLOCKED_STATUS = { kind: "question", message: "Waiting for user response" } as const;
++
++interface AskCustomUIOptions {
++   overlay?: boolean;
++   overlayOptions?: OverlayOptions;
++   onHandle?: (handle: OverlayHandle) => void;
++   blocked: typeof ASK_BLOCKED_STATUS;
++}
++
+ function buildCustomUIOptions(
+    displayMode: AskDisplayMode,
+    onHandle?: (handle: OverlayHandle) => void,
+-): { overlay?: boolean; overlayOptions?: OverlayOptions; onHandle?: (handle: OverlayHandle) => void } | undefined {
++): AskCustomUIOptions {
+    switch (displayMode) {
+       case "inline":
+-         return undefined;
++         return { blocked: ASK_BLOCKED_STATUS };
+       case "overlay":
+          return {
++            blocked: ASK_BLOCKED_STATUS,
+             overlay: true,
+             overlayOptions: {
+                anchor: "center" as const,
+@@ -540,6 +551,7 @@
+          const _exhaustive: never = displayMode;
+          void _exhaustive;
+          return {
++            blocked: ASK_BLOCKED_STATUS,
+             overlay: true,
+             overlayOptions: {
+                anchor: "center" as const,
+@@ -2669,6 +2681,6 @@
+ /** Report the session as blocked on the user (`herdr:blocked`) for the duration of `run`. */
+ async function whileBlocked<T>(pi: ExtensionAPI, run: () => Promise<T>): Promise<T> {
+-   pi.events.emit("herdr:blocked", { active: true, label: "Waiting for user response" });
++   pi.events.emit("herdr:blocked", { active: true, label: ASK_BLOCKED_STATUS.message });
+    try {
+       return await run();
+    } finally {
+@@ -3047,14 +3059,15 @@
+       name: "ask_user",
+       label: "Ask User",
+       description:
+-         "Ask the user a question with optional multiple-choice answers. Use this to gather information interactively. Ask one focused question per call, or 2-4 independent questions together through questions. Before calling, gather context with tools (read/web/ref) and pass a short summary via the context field.",
++         "Ask the user for a decision that blocks progress, with optional multiple-choice answers. Ask one focused question per call, or 2-4 independent blocking questions together through questions. Before calling, gather context with tools and pass a short summary via the context field.",
+       promptSnippet:
+-         "Ask the user one focused question (or 2-4 independent ones together) with optional multiple-choice answers to gather information interactively",
++         "Ask structured questions only when a decision blocks progress",
+       promptGuidelines: [
+-         "Before calling ask_user, gather context with tools (read/web/ref) and pass a short summary via the context field.",
+-         "Use ask_user when the user's intent is ambiguous, when a decision requires explicit user input, or when multiple valid options exist.",
+-         "Ask one focused question per ask_user call by default.",
+-         "Use questions (2-4 entries) only for independent decisions whose prerequisites are already settled; ask anything that depends on another answer in a later ask_user call.",
++         "Before calling ask_user, gather context with tools and pass a short summary via the context field.",
++         "Use ask_user only when a decision blocks progress. Ask one focused question, or batch 2-4 independent blocking questions whose prerequisites are already settled.",
++         "When offering ask_user options, give 2-4 distinct choices, put the recommendation first, and let the tool supply the freeform entry.",
++         "Set ask_user allowMultiple only when choices can be combined.",
++         "Ask anything that depends on another answer in a later ask_user call.",
+          "With questions, put every question inside questions. A top-level question is only shown as the batch heading and is never asked or answered.",
+          "Do not combine multiple numbered, multipart, or unrelated questions into one question's text.",
+       ],

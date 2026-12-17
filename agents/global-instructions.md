@@ -143,7 +143,7 @@
   asking twice. An individual approval covers only that call. Never treat a
   tool's own `confirm` flag or token, or an earlier broad request, as approval.
   If the gate is unavailable or the call bypasses it, ask with
-  `ask_user_question` (or in chat if unavailable) and wait before proceeding.
+  `ask_user` (or in chat if unavailable) and wait before proceeding.
 - Remote repository operations require an explicit repository, remote, exact
   non-delete ref, action, and allowed state changes. Never force-push or delete
   a remote ref.
