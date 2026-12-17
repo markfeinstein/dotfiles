@@ -424,6 +424,53 @@ test_build_falls_back_when_substitute_fails() {
   printf 'ok rebuild falls back to a source build when a substitute fails\n'
 }
 
+test_local_yabai() (
+  eval "$(awk '/^build_configuration\(\) \{/,/^\}/' "$rebuild")"
+  log() { :; }
+  fail() { printf 'FAIL local yabai: %s\n' "$*" >&2; exit 1; }
+  local source_mode=local os=darwin config=personal source_ref=$root/work-checkout
+  local attr=darwinConfigurations.personal target=example#system built_output='' fixture_channel=local
+  local checkout=$HOME/dev/yabai/main output_dir=$root/darwin args_file=$root/darwin-args
+  local -a nix_args=()
+  mkdir -p "$output_dir/sw/bin"
+  touch "$output_dir/activate" "$output_dir/sw/bin/darwin-rebuild"
+  chmod +x "$output_dir/activate" "$output_dir/sw/bin/darwin-rebuild"
+  nix() {
+    if [[ $1 == eval ]]; then
+      [[ $* == *"$source_ref#$attr.config"* && $* == *dotfiles.yabai.installSource* ]] || return 1
+      printf '%s' "$fixture_channel"
+    else
+      printf '%s\n' "$*" >"$args_file"
+      printf '%s\n' "$output_dir"
+    fi
+  }
+
+  check_signed_channels() {
+    local fixture_channel
+    for fixture_channel in nightly release; do
+      build_configuration
+      if grep -q -- '--override-input' "$args_file"; then fail "$fixture_channel was overridden"; fi
+    done
+  }
+
+  if (build_configuration) 2>"$root/yabai-error"; then fail 'missing checkout accepted'; fi
+  grep -Fq 'local yabai checkout missing' "$root/yabai-error"
+  check_signed_channels
+
+  mkdir -p "$checkout"
+  git -C "$checkout" init -qb main
+  touch "$checkout/flake.nix"
+  git -C "$checkout" add flake.nix
+  git -C "$checkout" -c user.name=Test -c user.email=test@example.com commit -qm init
+  local rev
+  rev=$(git -C "$checkout" rev-parse HEAD)
+  build_configuration
+  grep -Fq -- "--override-input yabai git+file://$checkout?ref=main&rev=$rev" "$args_file"
+  grep -Fq -- '--no-write-lock-file' "$args_file"
+  check_signed_channels
+  printf 'ok only explicit local yabai builds require a checkout\n'
+)
+
 test_generated_github_reference
 test_lockfile_commit_subject
 test_release_bump_commit_subject
@@ -434,6 +481,7 @@ test_onepassword_github_token_fallback
 test_missing_github_token_falls_back
 test_single_final_secret_scan
 test_build_falls_back_when_substitute_fails
+test_local_yabai
 
 expect 'no persisted source uses the default' 'github:markfeinstein/dotfiles/main remote'
 

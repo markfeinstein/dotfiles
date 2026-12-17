@@ -230,15 +230,16 @@ All Darwin configurations enable the fixed Space 1-9 Yabai assignments. The
 native configuration is intentionally strict, so provision nine ordinary macOS
 Spaces before activating any managed Mac.
 
-Yabai uses the signed artifact metadata pinned by its flake input. It follows the
-latest verified nightly when one is available and falls back to the latest
-signed release before the nightly channel has published its first artifact.
-Updating the `yabai` input advances that pin without requiring a local signing
-certificate. A profile can remain on signed releases explicitly with:
+Personal and work Macs use the signed nightly pinned by the Yabai input,
+or the signed release before the first nightly. Neither profile requires a
+local Yabai checkout. To stay on signed releases, set
+`dotfiles.yabai.installSource = "release";` in your Darwin configuration.
 
-```nix
-dotfiles.yabai.installSource = "release";
-```
+For development only, a machine-specific Darwin configuration can opt in with
+`dotfiles.yabai.installSource = "local";`. With that setting, `rebuild --repo`
+builds the latest committed `main` from `~/dev/yabai/main` without recording the
+path in `flake.lock`. The ad-hoc signed app may need a separate Accessibility
+grant.
 
 Personal Macs share the MX Master 3 settings. To use another mouse, override
 `dotfiles.openlogi.deviceId` in Home Manager with its `unit:` identifier.

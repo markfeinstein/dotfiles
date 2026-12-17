@@ -418,12 +418,13 @@ in
       type = lib.types.enum [
         "nightly"
         "release"
+        "local"
       ];
       default = if nightlyAvailable then "nightly" else "release";
       description = ''
-        Signed Yabai artifact channel. The default follows the latest verified
-        nightly pinned by the Yabai input and falls back to the signed release
-        until the first nightly is available.
+        Follow the pinned signed nightly (or release before the first nightly).
+        With "local", rebuild compiles the committed main branch from
+        ~/dev/yabai/main instead, without changing the locked Yabai input.
       '';
     };
 
@@ -467,7 +468,14 @@ in
       programs.yabai = {
         enable = true;
         force = true;
-        install.source = config.dotfiles.yabai.installSource;
+        install.source =
+          if config.dotfiles.yabai.installSource != "local" then
+            config.dotfiles.yabai.installSource
+          # The Git checkout provides revCount; the pinned GitHub archive does not.
+          else if yabaiInput.sourceInfo ? revCount then
+            "head"
+          else
+            throw "Local yabai requires a Git checkout. Run ./bin/rebuild with --repo or override the yabai input.";
         settings = yabaiNativeConfig;
       };
     };

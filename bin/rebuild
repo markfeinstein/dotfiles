@@ -408,6 +408,17 @@ build_configuration() {
   # whole rebuild when a substitute request returns an error.
   local -a build_args=(--fallback --no-write-lock-file --no-link --print-out-paths)
   [[ "$source_mode" != remote ]] || build_args+=(--refresh)
+  if [[ "$os" == darwin && "$source_mode" == local ]]; then
+    local channel checkout="$HOME/dev/yabai/main" rev
+    channel=$(nix eval --raw --no-write-lock-file "${source_ref}#${attr}.config" \
+      --apply 'c: c.dotfiles.yabai.installSource or ""') || fail 'could not evaluate the yabai install source'
+    if [[ "$channel" == local ]]; then
+      [[ -f "$checkout/flake.nix" ]] || fail "local yabai checkout missing: $checkout"
+      rev=$(git -C "$checkout" rev-parse --verify refs/heads/main) || fail "no local main branch in $checkout"
+      log "Building local yabai from $checkout at $rev"
+      build_args+=(--override-input yabai "git+file://$checkout?ref=main&rev=$rev")
+    fi
+  fi
   output=$(nix build "${build_args[@]}" "${nix_args[@]}" "$target") || fail 'build failed'
   [[ -x "$output/activate" ]] || fail "activation script missing: $output/activate"
   if [[ "$os" == darwin ]]; then

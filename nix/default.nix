@@ -638,6 +638,30 @@ let
               diff -u <(echo 'auth sufficient pam_tid.so') <(rules ${sudoLocal untimed})
               touch "$out"
             '';
+          yabai-local-source =
+            let
+              # Exercise both input shapes without requiring a checkout on CI hosts.
+              select =
+                sourceInfo:
+                let
+                  mac = darwinConfigurations.personal.extendModules {
+                    modules = [
+                      {
+                        dotfiles.yabai.installSource = lib.mkForce "local";
+                        _module.args.yabaiInput = lib.mkForce (yabai // { inherit sourceInfo; });
+                      }
+                    ];
+                  };
+                in
+                mac.config.home-manager.users.${mac.config.system.primaryUser}.programs.yabai;
+              archive = select (removeAttrs yabai.sourceInfo [ "revCount" ]);
+              checkout = select (yabai.sourceInfo // { revCount = 1; });
+              head = yabai.packages.aarch64-darwin.head;
+            in
+            assert !(builtins.tryEval archive.install.source).success;
+            assert checkout.install.source == "head";
+            assert checkout.service.finalExecutable == "${head}/${head.executable}";
+            personalPkgs.runCommand "yabai-local-source-check" { } "touch $out";
           yabai-signed-app = personalPkgs.runCommand "yabai-signed-app-check" { } ''
             app=${personalYabaiPackage}/Applications/Yabai.app
             executable="$app/Contents/MacOS/yabai"
