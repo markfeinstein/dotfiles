@@ -1,0 +1,30 @@
+{
+  "languages": {
+    "rules/languages/python.md": [
+      ".py",
+      ".pyi"
+    ]
+  },
+  "severity": {
+    "critical": {
+      "detail": "Severe harm such as irreversible data loss.",
+      "limit": null
+    },
+    "high": {
+      "detail": "Material failure on a supported path.",
+      "limit": null
+    },
+    "medium": {
+      "detail": "Bounded defect or practical workaround.",
+      "limit": 3
+    },
+    "low": {
+      "detail": "Minor actionable impact.",
+      "limit": 2
+    },
+    "nit": {
+      "detail": "Optional polish.",
+      "limit": 0
+    }
+  }
+}

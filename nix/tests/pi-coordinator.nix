@@ -59,6 +59,11 @@ assert !(settings base).sessions.handoff.enable;
 assert builtins.hasAttr ".agents/skills/coordinator-workflow/SKILL.md" base.home.file;
 assert builtins.hasAttr ".agents/skills/pull-request-workflow/SKILL.md" base.home.file;
 assert builtins.hasAttr ".agents/skills/posting-review/SKILL.md" base.home.file;
+# One directory link, so the helper finds policy.json; code-review-helper runs it.
+assert builtins.hasAttr ".agents/skills/code-review" base.home.file;
+assert !(builtins.hasAttr ".agents/skills/code-review/SKILL.md" base.home.file);
+assert builtins.hasAttr ".agents/skills/requirements-workflow/SKILL.md" base.home.file;
+assert builtins.hasAttr ".agents/skills/requirements-workflow/references/distill.md" base.home.file;
 assert builtins.hasAttr ".agents/skills/posting-review/references/reviewer-brief.md" base.home.file;
 assert
   !(lib.any (lib.hasPrefix ".agents/skills/coordinator-workflow/evals/") (

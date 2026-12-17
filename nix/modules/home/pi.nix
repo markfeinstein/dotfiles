@@ -45,15 +45,21 @@ let
     "pull-request-workflow"
     "human-writing"
     "posting-review"
+    "code-review"
+    "requirements-workflow"
     "diagnosing"
   ];
   selectedSkills = lib.unique (commonSkills ++ cfg.skills);
+  # Skills whose scripts read files beside them install as one directory
+  # link: Node resolves a per-file store link, so code-review's helper would
+  # look for ../policy.json in /nix. Profiles cannot add files to these.
+  directorySkills = lib.filter (name: builtins.elem name [ "code-review" ]) selectedSkills;
   selectedSkillFiles = lib.concatMap (
     name:
     map (relative: {
       inherit name relative;
     }) (lib.filter isRuntimeSkillFile (listRelativeFiles (skillsRoot + "/${name}") ""))
-  ) selectedSkills;
+  ) (lib.subtractLists directorySkills selectedSkills);
 
   instructionsFile = agentsRoot + "/global-instructions.md";
 
@@ -212,14 +218,26 @@ let
     builtins.toJSON (import ./pi/guardrails.nix { inherit (cfg.guardrails) gateInfraChanges; })
   );
 
-  skillFiles = builtins.listToAttrs (
-    map (
-      entry:
-      lib.nameValuePair ".agents/skills/${entry.name}/${entry.relative}" {
-        source = skillsRoot + "/${entry.name}/${entry.relative}";
-      }
-    ) selectedSkillFiles
-  );
+  skillFiles =
+    builtins.listToAttrs (
+      map (
+        entry:
+        lib.nameValuePair ".agents/skills/${entry.name}/${entry.relative}" {
+          source = skillsRoot + "/${entry.name}/${entry.relative}";
+        }
+      ) selectedSkillFiles
+    )
+    // lib.genAttrs (map (name: ".agents/skills/${name}") directorySkills) (target: {
+      source = builtins.path {
+        path = skillsRoot + "/${baseNameOf target}";
+        name = "skill-${baseNameOf target}";
+        filter =
+          path: _:
+          isRuntimeSkillFile (
+            lib.removePrefix "${toString skillsRoot}/${baseNameOf target}/" (toString path)
+          );
+      };
+    });
 in
 {
   options.dotfiles.pi = {

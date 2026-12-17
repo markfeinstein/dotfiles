@@ -57,5 +57,32 @@ class CoordinatorStructure(unittest.TestCase):
             self.assertIn(invariant, instructions)
 
 
+
+class SharedSkills(unittest.TestCase):
+    """Every shared skill: frontmatter, resolvable links, linked references."""
+
+    def test_frontmatter_links_and_references(self):
+        for skill in sorted((ROOT / "agents/skills").iterdir()):
+            with self.subTest(skill=skill.name):
+                text = (skill / "SKILL.md").read_text()
+                self.assertIn("\n---\n", text[4:], "frontmatter is not closed")
+                metadata = text[4:].split("\n---\n", 1)[0]
+                fields = dict(line.split(": ", 1) for line in metadata.splitlines() if ": " in line)
+                self.assertTrue(text.startswith("---\n"))
+                self.assertEqual(fields.get("name"), skill.name)
+                self.assertTrue(0 < len(fields.get("description", "")) <= 1024)
+                for path in skill.rglob("*.md"):
+                    # Links inside code are examples, not references.
+                    prose = re.sub(r"```.*?```|`[^`\n]*`", "", path.read_text(), flags=re.S)
+                    for target in re.findall(r"\]\(([^)#\s]+)(?:#[^)]*)?\)", prose):
+                        if re.match(r"^[a-z]+:", target):
+                            continue
+                        self.assertTrue((path.parent / target).exists(), f"{path.relative_to(skill)} links to missing {target}")
+                references = skill / "references"
+                if references.is_dir():
+                    for reference in references.glob("*.md"):
+                        self.assertIn(f"](references/{reference.name})", text, f"SKILL.md does not link {reference.name}")
+
+
 if __name__ == "__main__":
     unittest.main()

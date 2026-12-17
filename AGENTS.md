@@ -34,7 +34,8 @@ add to the global instructions and the `repository-workflow` skill.
   Names group by area: `home-*` and `darwin-*` evaluate the profile outputs,
   `pi-*` cover Pi configuration and the coordinator skill, `obsidian-*`,
   `neovim-*`, and `marksman-binary` cover the editor setup, `opencode-v2`
-  validates the generated OpenCode configuration, `rebuild-source` covers
+  validates the generated OpenCode configuration, `code-review-helper` runs the
+  code-review skill's planning helper against Git fixtures, `rebuild-source` covers
   `bin/rebuild` source selection and release-tag input bumps, `rex-*` cover Rex labels, and
   `yabai-signed-app` covers the signed app. Run any
   newer checks the command lists for areas you change.

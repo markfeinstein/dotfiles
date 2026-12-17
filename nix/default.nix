@@ -412,6 +412,25 @@ let
                 python ${./tests/git-readonly.py} ${../bin/git-readonly.py}
                 touch "$out"
               '';
+          code-review-helper =
+            pkgs.runCommand "code-review-helper-check"
+              {
+                nativeBuildInputs = [
+                  pkgs.git
+                  pkgs.git-readonly
+                  pkgs.nodejs
+                ];
+              }
+              ''
+                export HOME="$TMPDIR/home"
+                mkdir -p "$HOME"
+                # The installed copy: the helper finds policy.json beside it.
+                CODE_REVIEW_HELPER=${
+                  homeConfigurations."${system}-personal".activationPackage
+                }/home-files/.agents/skills/code-review/scripts/review.mjs \
+                  node --test ${./tests/code-review.test.cjs}
+                touch "$out"
+              '';
           guardrails-rules =
             pkgs.runCommand "guardrails-rules-check" { nativeBuildInputs = [ pkgs.nodejs ]; }
               ''

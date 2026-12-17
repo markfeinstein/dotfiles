@@ -66,7 +66,7 @@ Keep every fact and number. Cut formality, not information.
 ## Process
 
 - Before drafting a question for someone else, look for the answer in sources
-  you can read (repo docs, Jira, Confluence, code, the bucket inventory). Ask
+  you can read (repo docs, Jira, Confluence, code, data inventories). Ask
   only what is still open.
 - Run `posting-review` on the draft before showing it: it decides whether the
   draft is worth sending, checks each claim against a current source, and
