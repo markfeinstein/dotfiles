@@ -116,6 +116,8 @@ Before delivery or publication, check:
 - Credentials, private logs, unrelated work, and obsolete instructions are absent.
 - Deployment-sensitive changes have explicit gates, success criteria, and
   recovery limits.
+- PR text, comments, replies and review bodies have passed `posting-review`
+  before you ask to post them.
 
 When only wording is requested, provide wording; do not expand into code changes
 or a remote operation.

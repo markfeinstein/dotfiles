@@ -80,7 +80,8 @@
 ## Writing as the User
 
 - Before drafting text that will be posted under the user's name (Jira, PR
-  descriptions and replies, chat, email), load `human-writing`.
+  descriptions and replies, chat, email), load `human-writing`. Before asking
+  to post it, run `posting-review` on the draft.
 - Ask to post only in a message that shows the final text. A requested change
   to a draft, or any reply that does not say to post, is not approval: show
   the revised text and ask again.
