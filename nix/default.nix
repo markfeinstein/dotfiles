@@ -640,6 +640,10 @@ let
         aarch64-darwin = {
           darwin-personal = darwinConfigurations.personal.config.system.build.toplevel;
           darwin-work = darwinConfigurations.work.config.system.build.toplevel;
+          homebrew-mas = personalPkgs.runCommand "homebrew-mas-check" { } ''
+            ${personalPkgs.bash}/bin/bash ${./tests/homebrew-mas.sh} ${./patches/homebrew-bundle-mas.patch}
+            touch $out
+          '';
           darwin-sudo-biometric-fallback =
             let
               sudoLocal = mac: mac.config.environment.etc."pam.d/sudo_local".source;
