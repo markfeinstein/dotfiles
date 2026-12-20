@@ -27,7 +27,6 @@ in
     pkgs.gitleaks
     pkgs.markdownlint-cli
     pkgs.opencode
-    pkgs.omp
     pkgs.openssl
     pkgs.presenterm
     # macOS's /usr/bin/python3 is 3.9, which rejects the f-strings agents

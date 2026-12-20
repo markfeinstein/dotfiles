@@ -18,6 +18,7 @@
     ./lifecycle.nix
     ./neovim.nix
     ./nushell
+    ./omp.nix
     ./openlogi.nix
     ./opencode.nix
     ./packages.nix
