@@ -159,7 +159,7 @@
   tools the work needs: Pi's `researcher` has only web and file tools, so a
   check that runs a shell or cloud CLI goes to a `scout` or `worker`.
 - Before delegating or supervising multiple workstreams in Pi, load
-  `coordinator-workflow` and the relevant orchestration skill. In other harnesses,
+  `coordinator-workflow` and check the available tool schemas. In other harnesses,
   follow their own delegation rules instead. Keep one writer
   per checkout and at most three active managed workers across runs by policy;
   the coordinator retains integration and final-verification ownership. All

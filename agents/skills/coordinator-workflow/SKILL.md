@@ -33,18 +33,20 @@ justifies the startup, supervision, and review cost.
    Follow `repository-workflow` before writes. One writer per checkout; never
    share a writable checkout with the coordinator or another worker.
    Give each launch a distinct 2–4-word label (e.g. `Review auth diff`):
-   set top-level `label` for a direct run or `args.tasks[].label` for the
-   `parallel` workflow.
+   use `subagent` with `agent`, `task`, `label` for one child or `tasks`
+   with `tasks[].label` for parallel children. Use `subagent_workflow` for scripts.
    Keep run IDs for tracking and acceptance; do not rename Rex tabs.
-4. Load `pi-subagents` and preflight the actual worker environment: local Rex
+4. Check `subagent_agents` and the tool schemas (in codemode when exposed
+   there). Preflight the actual worker environment: local Rex
    identity, source/package compatibility, exact model registry ID, project
    trust, required tools/skills, and worker-side permission/guardrail behavior.
    Parent policy is not automatically a worker sandbox. Do not guess a model
    replacement or silently change persistent defaults when an ID is unavailable.
 5. Use pi-subagents as the sole managed-worker lifecycle authority. `machine:
-   "local"` opens a background Rex tab without taking focus. Herdr wins inside a
-   Herdr pane; outside supported terminals, local placement fails closed. Do
-   not replace a failed managed launch with a shell-launched Pi or another CLI.
+   "local"` in launch `options` opens a background Rex tab without taking focus.
+   Herdr and Herdr Core take precedence in their own terminals. Outside
+   supported terminals, local placement fails closed. Do not replace a failed
+   managed launch with a shell-launched Pi or another CLI.
    Report the failure and choose a recovery within existing authority, or ask.
 6. Keep at most **three active managed workers across runs** by policy. The
    configured concurrency of three is per run, and two active top-level async
@@ -54,15 +56,14 @@ justifies the startup, supervision, and review cost.
 ## Supervise without polling
 
 - Async completion and supervisor requests wake the coordinator. Return control
-  when there is no independent work; do not sleep, poll status, or use `bg_wait`
-  for native async subagents. Inspect once when an event, deadline, or concrete
-  anomaly makes it useful.
+  when there is no independent work. Do not sleep, poll, or block on native
+  async children. Use `subagent_status` on an event, deadline, or anomaly.
 - Liveness is not progress; silence is not failure. Assess changed artifacts,
   completed checks, explicit blockers, and checkpoint freshness against the
   contract. No periodic manager LLM and no inferred failure from a quiet tab.
-- Reply to managed children through their native supervisor channel, preserving
-  request IDs. Use intercom for peer sessions, not as a second owner of a managed
-  run. Bring only genuinely new authority or unresolved decisions to the user.
+- Answer managed children with `subagent_reply` using the request ID as
+  `replyTo`. Use `subagent_steer` for live redirection and intercom for peers.
+  Bring only genuinely new authority or unresolved decisions to the user.
 - On completion, read artifacts and verify the requested observable outcome.
   A successful worker receipt, commit, test exit, or delegation return alone is
   not acceptance. Record evidence and gaps before scheduling dependent work.
@@ -92,8 +93,8 @@ Distinguish the requested operation before acting:
 | --- | --- |
 | Pause scheduling | Start no new work; existing workers continue. |
 | Checkpoint workers | Request evidence, current ownership, pending effects, and next safe action; a request is not a confirmed stop. |
-| Interrupt/pause execution | Use supported managed controls and confirm settlement; preserve resumability. |
-| Cancel workers | Explicitly stop selected runs; do not assume they can be resumed. |
+| Interrupt/pause execution | Use `subagent_stop({ ids, interrupt: true })` and confirm settlement. |
+| Cancel workers | Use `subagent_stop({ ids })`; do not assume stopped workers can resume. |
 | Human takeover | Name the exact worker/worktree, checkpoint if possible, stop managed writing and confirm it, then transfer exclusive ownership. |
 
 For a failed connection, distinguish **reattach** (same live process, no task
@@ -105,8 +106,8 @@ its exact target; never blindly replay it.
 
 Managed local Rex restoration requires the patched package described in the
 adoption documentation, the same owning coordinator/workspace, a saved native
-session and acknowledged contract, and proof the old Pi writer is gone. The
-published npm package alone does not provide this restoration. Keep the native
+session and acknowledged contract, and proof the old Pi writer is gone. Use
+`subagent_resume({ id, message })` and track the new run ID. Keep the native
 transcript authoritative; terminal text and bridge summaries are not a session.
 Coordinator/server restart recovery and cross-parent adoption are not assumed.
 

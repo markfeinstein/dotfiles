@@ -1,205 +1,154 @@
-Subject: [PATCH] fix(rex): rebase local placement patches for pi-subagents 0.91.0
+Subject: [PATCH] preserve exclusive ownership of local Rex worker transcripts
 
-Subject: [PATCH] fix(rex): rebase local placement patches for pi-subagents 0.91.0
-
+diff --git a/docs/agents.md b/docs/agents.md
+--- a/docs/agents.md
++++ b/docs/agents.md
+@@ -299,5 +299,7 @@
+ The parent drives the child through the same bridge as a Herdr-placed Pi: prompt, steer, follow-up, abort, `contact_supervisor`, and results. The child Pi loads pi-subagents from its own extensions, so it must be installed at the same version. `cwd` is a directory on this machine; a relative path joins the launch directory. In Herdr, the tab opens in the `pi-subagents-…` workspace pi-subagents made for that directory if there is one, else in the one workspace with a pane in that directory, else in a new no-focus `pi-subagents-…` workspace. In Rex, pi-subagents finds `rex` in `$REX_BIN_DIR`, then on `PATH`, then in the Rex server app; in Herdr, it runs `herdr` from `$HERDR_BIN` or `PATH`; in Herdr Core, it runs `hc` from `PATH`. Rex and Herdr Core start the child with the same Pi command pi-subagents spawns elsewhere, which `PI_SUBAGENT_PI_BINARY` overrides.
+ 
+-A finished child's pane stays open so you can read it. `subagent_dismiss({ ids: [id] })` closes it once its work is accepted; the run and its transcript are kept. Because a child on this machine saves its transcript to the run's session file, `subagent_resume({ id, message })` continues it later with its full context, in the background. A pane still open when you resume is closed first, so two Pis never write one transcript. Children placed on another machine cannot be resumed.
++The local Rex package also requires the same coordinator, workspace, native session and resolved launch contract on resume. An idle Pi is still a writer: reconcile pending work and retire its tab before calling `subagent_resume({ id, message })`. Top-level async workers keep their recorded local Rex placement. Foreground local Rex runs lack that recovery descriptor and cannot be resumed. Do not remove the ownership record or writer lease.
++
++Outside this local Rex policy, a finished child's pane stays open so you can read it. `subagent_dismiss({ ids: [id] })` closes it once its work is accepted; the run and its transcript are kept. Because a child on this machine saves its transcript to the run's session file, `subagent_resume({ id, message })` continues it later with its full context, in the background. A pane still open when you resume is closed first, so two Pis never write one transcript. Children placed on another machine cannot be resumed.
+ 
+ In Herdr and Rex, a finished child keeps its tab open, with the idle Pi, until you close it; an aborted or stopped child's tab is closed. A Herdr Core child has no tab, so its Pi is ended when the run is disposed, finished or not; its finished terminal record stays readable with `hc get`/`hc read` until Herdr Core removes it. Limits, the same in all three: native Pi only (Claude Code, Codex, Cursor, and generic `external-cli` agents are rejected), fresh context only at launch (no fork; a resume, above, continues the child from its own saved session), and the same restrictions as a Herdr-placed Pi (no local extension paths, process environment, nested delegation, permission rules, tool budgets, `outputSchema`, or Fast). An agent's `excludeTools` works: the child's Pi starts with `--exclude-tools`, and the launch fails if that Pi still activates an excluded tool.
 diff --git a/src/extension/herdr-pi-bridge.ts b/src/extension/herdr-pi-bridge.ts
-index 6fefbc7..153da22 100644
 --- a/src/extension/herdr-pi-bridge.ts
 +++ b/src/extension/herdr-pi-bridge.ts
-@@ -1,4 +1,5 @@
+@@ -1,3 +1,4 @@
  import { spawnSync } from "node:child_process";
 +import { rexContractDigest } from "../runs/shared/rex-session-restore.ts";
  import * as fs from "node:fs";
  import * as net from "node:net";
- import * as path from "node:path";
-@@ -216,7 +217,7 @@ export default function registerHerdrPiBridge(pi: ExtensionAPI): void {
- 						pi.setActiveTools(resolved.tools); const acknowledged = context ? pi.getActiveTools() : []; const missing = resolved.tools.filter((tool) => !acknowledged.includes(tool)), extra = acknowledged.filter((tool) => !resolved.tools.includes(tool));
+@@ -217,5 +218,5 @@
  						if (missing.length || extra.length) throw new Error(`Remote Pi did not apply the resolved active-tool set exactly (${[...(missing.length ? [`not available: ${missing.join(", ")}`] : []), ...(extra.length ? [`unexpected: ${extra.join(", ")}`] : [])].join("; ")}).`);
  						configuring = undefined;
 -						configured = true; send({ type: "configured", requestId: frame.requestId, nativeSessionId, agent: resolved.agent, skills: resolved.skills, model: context?.model?.provider && context.model.id ? `${context.model.provider}/${context.model.id}` : undefined, thinkingLevel: pi.getThinkingLevel?.(), tools: acknowledged }); continue;
 +						configured = true; send({ type: "configured", requestId: frame.requestId, nativeSessionId, contractDigest: rexContractDigest({ ...resolved, systemPrompt: resolvedSystemPrompt }), agent: resolved.agent, skills: resolved.skills, model: context?.model?.provider && context.model.id ? `${context.model.provider}/${context.model.id}` : undefined, thinkingLevel: pi.getThinkingLevel?.(), tools: acknowledged }); continue;
  					}
  					if (frame.type !== "prepare" || typeof frame.requestId !== "string" || pending.has(frame.requestId) || !configured) throw new Error("Invalid, duplicate, or unconfigured bridge request.");
- 					const operation = frame.operation;
 diff --git a/src/runs/background/async-execution.ts b/src/runs/background/async-execution.ts
-index 7f6a206..72e8663 100644
 --- a/src/runs/background/async-execution.ts
 +++ b/src/runs/background/async-execution.ts
-@@ -2037,6 +2037,7 @@ export function executeAsyncSingle(
- 			return formatAsyncStartError("single", error instanceof Error ? error.message : String(error));
+@@ -303,4 +303,5 @@
+ 	sessionFile?: string;
+ 	revivalLease?: SessionLeaseRequest;
++	restoreLocalRex?: boolean;
+ 	context?: ContextMode;
+ 	skills?: string[];
+@@ -2038,4 +2039,5 @@
  		}
  	}
-+	if (params.revivalLease && machine && !(machine.provider === "rex" && machine.id === "local")) return formatAsyncStartError("single", PLACED_RESTORE_UNSUPPORTED);
++	if (params.restoreLocalRex && !(machine?.provider === "rex" && machine.id === "local")) return formatAsyncStartError("single", PLACED_RESTORE_UNSUPPORTED);
  	let managedWorktreeProvider: "native" | "worktrunk" | undefined;
  	if (params.worktree === true) {
- 		try {
-@@ -2173,6 +2174,8 @@ export function executeAsyncSingle(
- 	const toolTimeoutMs = resolvedToolTimeout.toolTimeoutMs;
+@@ -2174,4 +2176,6 @@
  	const initialUsageBudget = usageBudgetState(params.usageBudget, undefined);
  	const resolvedSessionDir = params.sessionDir ?? (sessionRoot ? path.join(sessionRoot, `async-${id}`) : undefined);
-+	const localRex = machine?.provider === "rex" && machine.id === "local";
++	const localRex = machine?.provider === "rex" && machine.id === "local" ? machine : undefined;
 +	const effectiveSessionFile = sessionFile ?? (localRex ? path.join(resolvedSessionDir ?? path.join(asyncDir, "session"), "session.jsonl") : undefined);
  	const structuredOutput = params.structuredOutputSchema
  		? createStructuredOutputRuntime(params.structuredOutputSchema, path.join(asyncDir, "structured-output"), { acceptanceReport: resolveAcceptanceReportMode(params.acceptance) })
- 		: undefined;
-@@ -2259,8 +2262,9 @@ export function executeAsyncSingle(
- 		...(params.agentContract ? { agentContract: params.agentContract } : {}),
+@@ -2260,6 +2264,7 @@
  		agent,
  		launchResolvedExtensions,
 -		...(sessionFile ? { sessionFile } : {}),
 -		cwd: runnerCwd,
 +		...(effectiveSessionFile ? { sessionFile: effectiveSessionFile } : {}),
 +		...(localRex ? { localRex: true as const } : {}),
-+		cwd: localRex ? machine!.cwd : runnerCwd,
++		cwd: localRex?.cwd ?? runnerCwd,
  		...(selectedModel ? { model: selectedModel } : {}),
  		// An explicit `false` is kept too, so a later resume without `fast` does not fall back to the agent's Fast.
- 		...((params.fast ?? recoveryAgentConfig.fast) !== undefined ? { fast: params.fast ?? recoveryAgentConfig.fast } : {}),
-@@ -2372,7 +2376,7 @@ export function executeAsyncSingle(
- 						outputPath,
+@@ -2373,5 +2378,5 @@
  						...(params.outputClaimPath ? { outputClaimPath: params.outputClaimPath } : {}),
  						outputMode,
 -						...(!externalRunner && sessionFile ? { sessionFile } : {}),
 +						...(!externalRunner && effectiveSessionFile ? { sessionFile: effectiveSessionFile } : {}),
  						// A resume restores this child's own saved session; only that lets a placed pane reopen an existing file.
  						...(!externalRunner && sessionFile && params.revivalLease?.sessionFile === sessionFile ? { restoresOwnSession: true } : {}),
- 						...(params.revivedNestedScopes?.length ? { revivedNestedScopes: params.revivedNestedScopes } : {}),
 diff --git a/src/runs/background/async-resume.ts b/src/runs/background/async-resume.ts
-index 0dc86b0..052c29c 100644
 --- a/src/runs/background/async-resume.ts
 +++ b/src/runs/background/async-resume.ts
-@@ -331,7 +331,7 @@ export function readAsyncRecoveryDescriptor(runsRoot: string, runId: string): St
- 	if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(`Invalid async recovery descriptor '${descriptorPath}': expected an object.`);
+@@ -332,5 +332,5 @@
  	const parsed = value as Record<string, unknown>;
  	const allowedFields = new Set([
 -		"modelResponseAliases", "version", "launchContractDigest", "sourceRunId", "agentContract", "agent", "sessionFile", "cwd", "model", "modelProvider", "modelOverrideFromParent", "modelOrigin", "fast", "thinking", "thinkingCeiling", "tools", "allowNestedSubagents", "allowedAgents", "extensions",
 +		"localRex", "modelResponseAliases", "version", "launchContractDigest", "sourceRunId", "agentContract", "agent", "sessionFile", "cwd", "model", "modelProvider", "modelOverrideFromParent", "modelOrigin", "fast", "thinking", "thinkingCeiling", "tools", "allowNestedSubagents", "allowedAgents", "extensions",
  		"subagentOnlyExtensions", "mcpDirectTools", "excludeTools", "mutationTools", "systemPrompt", "systemPromptMode", "inheritProjectContext", "inheritGlobalContext", "inheritSkills", "skills",
  		"skillPath", "agentFilePath", "memory", "outputPath", "outputMode", "structuredOutputSchema", "acceptance", "sessionDir", "artifactConfig",
- 		"artifactsDir", "maxOutput", "controlConfig", "context", "intercomBridge", "absoluteDeadlineAt", "initialTurnBudget", "initialToolBudget", "usageBudget", "maxSubagentDepth", "share", "capabilityCeiling",
-@@ -347,6 +347,7 @@ export function readAsyncRecoveryDescriptor(runsRoot: string, runId: string): St
- 	for (const field of requiredStrings) {
+@@ -348,4 +348,5 @@
  		if (typeof parsed[field] !== "string" || !(parsed[field] as string).trim()) throw new Error(`Invalid async recovery descriptor '${descriptorPath}': ${field} must be a non-empty string.`);
  	}
 +	if (parsed.localRex !== undefined && parsed.localRex !== true) throw new Error("Invalid localRex recovery placement.");
  	if (parsed.version !== 1) throw new Error(`Invalid async recovery descriptor '${descriptorPath}': version must be 1.`);
  	if (parsed.launcher !== undefined && parsed.launcher !== null && (typeof parsed.launcher !== "string" || !RUNNER_LAUNCHER_NAME_PATTERN.test(parsed.launcher))) throw new Error(`Invalid async recovery descriptor '${descriptorPath}': launcher must be a launcher name or null.`);
- 	if (parsed.requiredLauncher !== undefined) {
 diff --git a/src/runs/foreground/subagent-executor.ts b/src/runs/foreground/subagent-executor.ts
-index 3918148..567860d 100644
 --- a/src/runs/foreground/subagent-executor.ts
 +++ b/src/runs/foreground/subagent-executor.ts
-@@ -2568,6 +2568,7 @@ async function resumeAsyncRun(input: {
- 		sessionRoot: input.deps.getSubagentSessionRoot(parentSessionFile ?? revivalSessionFile),
+@@ -117,4 +117,5 @@
+ import { closePlacedRunPanes, openPlacedRunPanes } from "../shared/placed-run-panes.ts";
+ import { sessionLeaseConflict } from "../shared/session-lease.ts";
++import { assertLocalRexWriterGone } from "../shared/rex-session-restore.ts";
+ import { formatNestedRunStatusLines } from "../shared/nested-render.ts";
+ import { isStoppableAsyncStatusStep, resolveAsyncStatusChild } from "../shared/child-identity.ts";
+@@ -2451,7 +2452,12 @@
+ 	let paneClose: { closed: number; failures: string[] };
+ 	try {
++		if (recoveryDescriptor?.localRex) {
++			if (input.params.machine !== undefined && input.params.machine !== "local") return managementError("A local Rex worker must resume in local Rex.");
++			assertLocalRexWriterGone(revivalSessionFile);
++		}
+ 		const leaseConflict = openPlacedRunPanes(paneMatch).length ? sessionLeaseConflict(revivalSessionFile) : undefined;
+ 		if (leaseConflict) return managementError(`Cannot resume run '${target.runId}': ${leaseConflict}`);
+-		paneClose = await closePlacedRunPanes(paneMatch);
++		// Local Rex requires confirmed writer exit, never an automatic close.
++		paneClose = recoveryDescriptor?.localRex ? { closed: 0, failures: [] } : await closePlacedRunPanes(paneMatch);
+ 	} catch (error) {
+ 		return managementError(`Cannot resume run '${target.runId}': ${error instanceof Error ? error.message : String(error)}`);
+@@ -2532,6 +2538,5 @@
+ 	const launchRevival = () => executeAsyncSingle(runId, compactOptional<Parameters<typeof executeAsyncSingle>[1]>({
+ 		agent: target.agent,
+-		// A resume may name a machine; a pane on this machine restores the child's transcript (serializeHerdrPiLaunch).
+-		machine: input.params.machine,
++		machine: recoveryDescriptor?.localRex ? "local" : input.params.machine,
+ 		// Keep the child's name: its session, status row and pane title, instead of an excerpt of the revival prompt.
+ 		label: input.params.label ?? revivedChildLabel(target),
+@@ -2569,4 +2574,5 @@
  		...(recoveryDescriptor?.sessionDir ? { sessionDir: recoveryDescriptor.sessionDir } : {}),
  		sessionFile: revivalSessionFile,
-+		...(recoveryDescriptor?.localRex ? { machine: "local", machineCwd: effectiveCwd } : {}),
++		...(recoveryDescriptor?.localRex ? { restoreLocalRex: true, machineCwd: effectiveCwd } : {}),
  		revivalLease: {
  			sessionFile: revivalSessionFile,
- 			runId,
 diff --git a/src/runs/shared/herdr-placed-run.ts b/src/runs/shared/herdr-placed-run.ts
-index ded61df..1b281bc 100644
 --- a/src/runs/shared/herdr-placed-run.ts
 +++ b/src/runs/shared/herdr-placed-run.ts
-@@ -14,6 +14,7 @@ import type { PlacementBridgeIdentity, PlacementPaneHost, PlacementReconnectChec
- import { RexPlacedRunOwner } from "./rex-pane-host.ts";
- import { ensureSupervisorChannelDir } from "../../intercom/native-supervisor-channel.ts";
+@@ -16,4 +16,5 @@
  import { editsLocalDisk } from "./rex-machine.ts";
-+import { claimLocalRexSession, isLocalRexLaunch, localRexSessionFile, validateLocalRexRestore, type LocalRexSessionClaim } from "./rex-session-restore.ts";
  import { PLACED_FORK_UNSUPPORTED, PLACED_RESTORE_UNSUPPORTED } from "./herdr-machine.ts";
++import { claimLocalRexSession, isLocalRexLaunch, localRexSessionFile, type LocalRexSessionClaim } from "./rex-session-restore.ts";
  import { assertPlacedChildThinkingApplied } from "../../shared/child-strict-thinking.ts";
  
-@@ -52,7 +53,10 @@ export function serializeHerdrPiLaunch(launch: ChildSessionLaunch): { args: stri
+@@ -52,5 +53,5 @@
  	// is a fork's branched transcript, which a placed child does not support. A pane on another machine
  	// cannot reach the file, so restoring there is refused.
- 	const sessionFile = launch.storage.kind === "file" && editsLocalDisk(launch.machine) ? launch.storage.sessionFile : undefined;
--	if (launch.storage.kind === "file" && !(sessionFile && launch.restoresOwnSession) && fs.existsSync(launch.storage.sessionFile)) throw new Error(sessionFile ? PLACED_FORK_UNSUPPORTED : PLACED_RESTORE_UNSUPPORTED);
-+	if (launch.storage.kind === "file" && fs.existsSync(launch.storage.sessionFile)) {
-+		if (isLocalRexLaunch(launch)) validateLocalRexRestore(launch, localRexSessionFile(launch)!);
-+		else if (!(sessionFile && launch.restoresOwnSession)) throw new Error(sessionFile ? PLACED_FORK_UNSUPPORTED : PLACED_RESTORE_UNSUPPORTED);
-+	}
+-	const sessionFile = launch.storage.kind === "file" && editsLocalDisk(launch.machine) ? launch.storage.sessionFile : undefined;
++	const sessionFile = launch.storage.kind === "file" && editsLocalDisk(launch.machine) ? launch.storage.sessionFile : localRexSessionFile(launch);
+ 	if (launch.storage.kind === "file" && !(sessionFile && launch.restoresOwnSession) && fs.existsSync(launch.storage.sessionFile)) throw new Error(sessionFile ? PLACED_FORK_UNSUPPORTED : PLACED_RESTORE_UNSUPPORTED);
  	if (launch.extensionPaths.length || launch.requiredExtensions?.length) throw new Error("Pane-native remote Pi cannot transfer local extension paths; install/configure pi-subagents on the remote machine.");
- 	if (launch.processEnv && Object.values(launch.processEnv).some((value) => value !== undefined && value !== "__none__")) throw new Error("Pane-native remote Pi cannot transfer local bindings, MCP selections, or process environment.");
- 	if (launch.runtime.fast) throw new Error("Pane-native remote Pi cannot forward fast mode; remove machine placement or set fast: false.");
-@@ -86,6 +90,11 @@ export class BridgeChannel {
- 	close() { this.socket.destroy(); }
- }
- 
-+/** How long a placed Pi gets to accept a typed bridge command, and how many times it is sent before the run fails. Tests shorten it. */
-+export const placedPromptAcceptance = { timeoutMs: 15_000, attempts: 2 };
-+
-+function screenTail(screen: string | undefined): string { const lines = screen?.trimEnd().split("\n").slice(-20).join("\n") ?? ""; return lines.length > 2_000 ? lines.slice(-2_000) : lines; }
-+
- function waitForReadyBridgeFrame(bridge: BridgeChannel, timeoutMs: number, timeoutMessage: string, configured = false): Promise<HerdrPiFrame> {
- 	return new Promise((resolve, reject) => {
- 		const timer = setTimeout(() => reject(new Error(timeoutMessage)), timeoutMs);
-@@ -100,9 +109,10 @@ function waitForReadyBridgeFrame(bridge: BridgeChannel, timeoutMs: number, timeo
- }
- 
- export class HerdrPiSession<C extends PlacementSockets = PlacementSockets> implements ChildSession {
--	readonly #listeners = new Set<(event: ChildSessionEvent) => void>(); #messages: AgentMessage[] = []; #sequence = 0; #disposed = false; #aborted = false; #initialGit?: HerdrRemoteGitStatus; #finalGit?: HerdrRemoteGitStatus;
--	readonly #operations = new Map<string, { resolve(): void; reject(error: Error): void; accepted: boolean; settled: boolean }>();
-+	readonly #listeners = new Set<(event: ChildSessionEvent) => void>(); #messages: AgentMessage[] = []; #sequence = 0; #disposed = false; #aborted = false; #taskStarted = false; #lastPromptOk = false; #initialGit?: HerdrRemoteGitStatus; #finalGit?: HerdrRemoteGitStatus;
-+	readonly #operations = new Map<string, { resolve(): void; reject(error: Error): void; accepted: boolean; settled: boolean; onAccepted?: () => void }>();
+@@ -104,4 +105,5 @@
+ 	readonly #operations = new Map<string, { resolve(): void; reject(error: Error): void; accepted: boolean; settled: boolean }>();
  	bridgeForward: { close(): Promise<void> }; bridge: BridgeChannel; readonly requestedTools: string[] | undefined; readonly model: string | undefined; #evidenceCursor = 0; #reconnecting?: Promise<void>; #reconnectFactory?: () => Promise<void>; #reconnectFailure?: Error;
 +	localSessionClaim?: LocalRexSessionClaim;
  	#replyTimer?: NodeJS.Timeout; readonly #repliesInFlight = new Set<string>(); readonly supervisorDir: string | undefined; readonly runtime: ChildRuntimeConfig; readonly owner: PlacedRunOwner<C>;
  	constructor(owner: PlacedRunOwner<C>, bridgeForward: { close(): Promise<void> }, bridge: BridgeChannel, requestedTools: string[] | undefined, model: string | undefined, runtime: ChildRuntimeConfig, initialGit?: HerdrRemoteGitStatus) { this.owner = owner; this.bridgeForward = bridgeForward; this.bridge = bridge; this.requestedTools = requestedTools; this.model = model; this.runtime = runtime; this.supervisorDir = runtime.supervisorChannelDir; this.#initialGit = initialGit; bridge.adopt((frame) => this.#frame(frame)); if (this.supervisorDir) { this.#replyTimer = setInterval(() => this.#deliverSupervisorReplies(this.supervisorDir!), 50); this.#replyTimer.unref?.(); } }
- 	// Runs on a timer, where a throw or an unhandled rejection exits Pi. A reply that can't be read or delivered stays
-@@ -116,15 +126,49 @@ export class HerdrPiSession<C extends PlacementSockets = PlacementSockets> imple
- 	get evidenceCursor() { return this.#evidenceCursor; }
- 	async reconnect() { if (this.#disposed || !this.#reconnectFactory || this.#reconnectFailure) return; this.#reconnecting ??= this.#reconnectFactory().catch((error) => { const unknown = this.#reconnectFailure = new Error(`Remote Pi reconciliation failed; task state is unknown: ${error instanceof Error ? error.message : String(error)}`); for (const operation of this.#operations.values()) if (!operation.settled) { operation.settled = true; operation.reject(unknown); } }).finally(() => { this.#reconnecting = undefined; }); await this.#reconnecting; }
- 	async replaceTransport(input: { connection: C; bridgeForward: { close(): Promise<void> }; bridge: BridgeChannel; unsubscribe: () => void; paneId: string; cursor: number; state: HerdrRunSnapshot["state"] }) { if (this.#disposed) { input.unsubscribe(); input.bridge.close(); await input.bridgeForward.close(); await input.connection.close(); return; } const old = { bridgeForward: this.bridgeForward, bridge: this.bridge }; this.bridgeForward = input.bridgeForward; this.bridge = input.bridge; this.identity = { ...this.identity, paneId: input.paneId }; this.#reconnectFailure = undefined; for (const frame of input.bridge.adopt((frame) => this.#frame(frame))) if (typeof frame.cursor === "number" && frame.cursor > this.#evidenceCursor) this.#frame(frame); for (const operation of this.#operations.values()) if (!operation.accepted && !operation.settled) { operation.settled = true; operation.reject(new Error("Remote operation was not accepted before transport loss; task state is unknown.")); } this.#evidenceCursor = Math.max(this.#evidenceCursor, input.cursor); const ownerReplacement = this.owner.replaceConnection({ connection: input.connection, unsubscribe: input.unsubscribe, paneId: input.paneId, state: input.state }); old.bridge.close(); await old.bridgeForward.close(); await ownerReplacement; if (this.#disposed) { await this.owner.cleanup(this.#aborted); return; } this.armReconnect(this.#reconnectFactory!); }
--	#frame(frame: HerdrPiFrame) { if (typeof frame.cursor === "number") { if (frame.cursor <= this.#evidenceCursor) return; this.#evidenceCursor = frame.cursor; } if (frame.nativeSessionId !== this.identity.nativeSessionId) { this.bridge.fail(new Error("Remote Pi native session identity changed.")); void this.connection.close(); return; } if (frame.type === "accepted" && typeof frame.requestId === "string") { const operation = this.#operations.get(frame.requestId); if (operation) operation.accepted = true; } if (frame.type === "supervisor-request" && this.supervisorDir && typeof frame.requestId === "string") this.#relaySupervisor(frame); if (frame.type === "event" && frame.event && typeof frame.event === "object") { const event = frame.event as ChildSessionEvent; const message = event.message as AgentMessage | undefined; if (event.type === "message_end" && message) this.#messages.push(message); for (const listener of this.#listeners) listener(event); } if (frame.type === "settled" && typeof frame.requestId === "string") { if (frame.finalAssistant && typeof frame.finalAssistant === "object") { const message = frame.finalAssistant as AgentMessage; if (!this.#messages.includes(message)) this.#messages.push(message); } if (frame.finalGit && typeof frame.finalGit === "object") this.#finalGit = frame.finalGit as HerdrRemoteGitStatus; const operation = this.#operations.get(frame.requestId); if (operation && !operation.settled) { operation.accepted = true; operation.settled = true; if (frame.idle === true && frame.pending === false) operation.resolve(); else operation.reject(new Error("Remote Pi did not settle with an empty native queue.")); } for (const listener of this.#listeners) listener({ type: "agent_settled" }); } }
-+	#frame(frame: HerdrPiFrame) { if (typeof frame.cursor === "number") { if (frame.cursor <= this.#evidenceCursor) return; this.#evidenceCursor = frame.cursor; } if (frame.nativeSessionId !== this.identity.nativeSessionId) { this.bridge.fail(new Error("Remote Pi native session identity changed.")); void this.connection.close(); return; } if (frame.type === "accepted" && typeof frame.requestId === "string") { const operation = this.#operations.get(frame.requestId); if (operation) { operation.accepted = true; operation.onAccepted?.(); } } if (frame.type === "supervisor-request" && this.supervisorDir && typeof frame.requestId === "string") this.#relaySupervisor(frame); if (frame.type === "event" && frame.event && typeof frame.event === "object") { const event = frame.event as ChildSessionEvent; const message = event.message as AgentMessage | undefined; if (event.type === "message_end" && message) this.#messages.push(message); for (const listener of this.#listeners) listener(event); } if (frame.type === "settled" && typeof frame.requestId === "string") { if (frame.finalAssistant && typeof frame.finalAssistant === "object") { const message = frame.finalAssistant as AgentMessage; if (!this.#messages.includes(message)) this.#messages.push(message); } if (frame.finalGit && typeof frame.finalGit === "object") this.#finalGit = frame.finalGit as HerdrRemoteGitStatus; const operation = this.#operations.get(frame.requestId); if (operation && !operation.settled) { operation.accepted = true; operation.onAccepted?.(); operation.settled = true; if (frame.idle === true && frame.pending === false) operation.resolve(); else operation.reject(new Error("Remote Pi did not settle with an empty native queue.")); } for (const listener of this.#listeners) listener({ type: "agent_settled" }); } }
- 	#relaySupervisor(frame: HerdrPiFrame) { if (!this.supervisorDir || typeof frame.requestId !== "string") return; const reason = frame.reason; if (reason !== "need_decision" && reason !== "interview_request" && reason !== "progress_update") return; const createdAt = Date.now(); const file = path.join(this.supervisorDir, "requests", `${path.basename(frame.requestId)}.json`); const request = { type: "subagent.supervisor.request", id: frame.requestId, createdAt, ...(reason !== "progress_update" ? { expiresAt: createdAt + 10 * 60_000 } : {}), reason, message: typeof frame.message === "string" ? frame.message : "", ...(frame.interview && typeof frame.interview === "object" ? { interview: frame.interview } : {}), expectsReply: reason !== "progress_update", runId: this.runtime.runId ?? this.identity.runId, agent: this.runtime.agent ?? "remote", childIndex: this.runtime.childIndex ?? 0, orchestratorSessionId: this.runtime.orchestratorSessionId };
- 		// The parent's stale-channel cleanup removes an idle channel's empty directories after a minute.
- 		ensureSupervisorChannelDir(this.supervisorDir);
- 		try { fs.writeFileSync(file, JSON.stringify(request), { mode: 0o600, flag: "wx" }); } catch (error) { if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error; const existing = JSON.parse(fs.readFileSync(file, "utf8")) as { id?: unknown; reason?: unknown }; if (existing.id !== frame.requestId || existing.reason !== reason) throw new Error("Supervisor relay identity changed during replay."); } if (reason === "progress_update") this.bridge.supervisorDelivered(frame.requestId); }
--	async #operation(operation: string, text?: string, supervisorId?: string, supervisorError?: string): Promise<void> { const requestId = `${++this.#sequence}_${randomBytes(5).toString("hex")}`; let completion: Promise<void> = Promise.resolve(); if (operation === "prompt") completion = new Promise<void>((resolve, reject) => this.#operations.set(requestId, { resolve, reject, accepted: false, settled: false })); try { await Promise.race([this.bridge.prepare(requestId, operation, text, supervisorId, supervisorError), this.bridge.failure]); await this.host.prompt(this.connection, this.identity, `/pi-subagents-bridge ${requestId}`, operation === "abort" ? {} : { stopped: () => this.#aborted || this.#disposed }); await completion; } catch (error) { if (operation === "prompt" && this.bridge.failed) { await this.reconnect(); await completion; return; } const pending = this.#operations.get(requestId); if (pending) pending.settled = true; throw error; } finally { if (operation === "prompt") this.#operations.delete(requestId); } }
-+	async #operation(operation: string, text?: string, supervisorId?: string, supervisorError?: string): Promise<void> {
-+		const requestId = `${++this.#sequence}_${randomBytes(5).toString("hex")}`; let completion: Promise<void> = Promise.resolve(); let accepted: Promise<void> = Promise.resolve();
-+		if (operation === "prompt") { let signal!: () => void; accepted = new Promise<void>((resolve) => { signal = resolve; }); completion = new Promise<void>((resolve, reject) => this.#operations.set(requestId, { resolve, reject, accepted: false, settled: false, onAccepted: signal })); }
-+		try {
-+			await Promise.race([this.bridge.prepare(requestId, operation, text, supervisorId, supervisorError), this.bridge.failure]);
-+			const command = `/pi-subagents-bridge ${requestId}`, options = operation === "abort" ? {} : { stopped: () => this.#aborted || this.#disposed };
-+			await this.host.prompt(this.connection, this.identity, command, options);
-+			if (operation === "prompt") await this.#awaitAccepted(accepted, completion, command, options);
-+			await completion;
-+			if (operation === "prompt") this.#lastPromptOk = true;
-+		} catch (error) { if (operation === "prompt") this.#lastPromptOk = false; if (operation === "prompt" && this.bridge.failed) { await this.reconnect(); await completion; this.#lastPromptOk = true; return; } const pending = this.#operations.get(requestId); if (pending) pending.settled = true; throw error; } finally { if (operation === "prompt") this.#operations.delete(requestId); }
-+	}
-+	/**
-+	 * The command is typed into the child's terminal, and a keystroke can be lost (for example while Pi is still starting).
-+	 * Without this, a child that never received its task sits idle until the run's deadline. Resend once, then fail.
-+	 * A child that never started any task has no work to keep, so its pane is closed; a later prompt failure leaves it open.
-+	 */
-+	async #awaitAccepted(accepted: Promise<void>, completion: Promise<void>, command: string, options: { stopped?: () => boolean }): Promise<void> {
-+		const { timeoutMs, attempts } = placedPromptAcceptance;
-+		for (let attempt = 1; ; attempt++) {
-+			let timer: NodeJS.Timeout | undefined;
-+			const timedOut = await Promise.race([accepted.then(() => false), completion.then(() => false, () => false), new Promise<boolean>((resolve) => { timer = setTimeout(() => resolve(true), timeoutMs); })]).finally(() => clearTimeout(timer));
-+			if (!timedOut) { this.#taskStarted = true; return; }
-+			if (this.#aborted || this.#disposed) return;
-+			if (attempt >= attempts) break;
-+			await this.host.prompt(this.connection, this.identity, command, options);
-+		}
-+		const screen = screenTail(await this.host.capture?.(this.connection, this.identity).catch(() => undefined));
-+		const closing = !this.#taskStarted;
-+		if (closing) this.#aborted = true;
-+		throw new Error(`The placed Pi did not accept its task: the bridge command was sent ${attempts} times and not accepted within ${Math.round(timeoutMs / 1000)}s of each send.${closing ? " Its pane will be closed." : ""}${screen ? `\nLast screen:\n${screen}` : ""}`);
-+	}
+@@ -125,5 +127,5 @@
  	subscribe(listener: (event: ChildSessionEvent) => void) { this.#listeners.add(listener); return () => this.#listeners.delete(listener); }
  	prompt(text: string) { return this.#operation("prompt", text); } steer(text: string) { return this.#operation("steer", text); } followUp(text: string) { return this.#operation("follow-up", text); } async abort() { this.#aborted = true; await this.#operation("abort"); }
 -	async dispose() { if (this.#disposed) return; this.#disposed = true; if (this.#replyTimer) clearInterval(this.#replyTimer); this.bridge.close(); await this.bridgeForward.close(); await this.owner.cleanup(this.#aborted); }
-+	async dispose() { if (this.#disposed) return; this.#disposed = true; if (this.#replyTimer) clearInterval(this.#replyTimer); this.bridge.close(); await this.bridgeForward.close(); const close = this.#aborted || await this.#closeFinishedReadOnly(); await this.owner.cleanup(close); if (close) this.localSessionClaim?.lease.release(); }
-+	/** A child without the edit tool keeps nothing in its pane that its transcript lacks, so its pane closes once its last prompt succeeded, unless the operator is looking at it. */
-+	get readOnly(): boolean { return Array.isArray(this.requestedTools) && !this.requestedTools.includes("edit"); }
-+	async #closeFinishedReadOnly(): Promise<boolean> { const owned = this.owner.owned; if (!this.#lastPromptOk || !this.readOnly || !owned || !this.host.operatorFocused) return false; try { return !(await this.host.operatorFocused(this.connection, owned)); } catch { return false; } }
++	async dispose() { if (this.#disposed) return; this.#disposed = true; if (this.#replyTimer) clearInterval(this.#replyTimer); this.bridge.close(); await this.bridgeForward.close(); await this.owner.cleanup(this.#aborted); if (this.#aborted) this.localSessionClaim?.lease.release(); }
  	/** The transcript a pane on this machine saves (see serializeHerdrPiLaunch); undefined for a pane elsewhere. */
  	localSessionFile: string | undefined;
- 	get messages() { return this.#messages; } get sessionFile() { return this.localSessionFile; } get sessionId() { return this.identity.nativeSessionId; } get modelId() { return this.model; }
-@@ -168,10 +212,17 @@ export async function createPlacedPiSession(launch: ChildSessionLaunch): Promise
- 
+@@ -169,8 +171,16 @@
  async function startPlacedPiSession<C extends PlacementSockets>(launch: ChildSessionLaunch, owner: PlacedRunOwner<C>, policy: ReturnType<typeof serializeHerdrPiLaunch>): Promise<ChildSession> {
  	const machine = owner.machine, runId = owner.runId, runtimeDir = owner.runtimeDir, connection = owner.connection;
 +	let claim: LocalRexSessionClaim | undefined;
@@ -207,125 +156,79 @@ index ded61df..1b281bc 100644
 +		claim = claimLocalRexSession(launch);
 +		claim?.lease.updateWriter({ state: "spawning" });
  		let reconnectSession: { reconnect(): Promise<void> } | undefined; const agentName = `pi-${runId.slice(-20)}`;
- 		const { owned, terminalId } = await owner.launch({ kind: "pi", name: agentName, ...(launch.tabTitle ? { title: launch.tabTitle } : {}), args: policy.args, environment: { [HERDR_PI_MODE_ENV]: "1", [HERDR_PI_RUN_ENV]: runId, [HERDR_PI_RUNTIME_DIR_ENV]: runtimeDir } }, () => owner.subscribe(() => {}, () => void reconnectSession?.reconnect()));
+-		const { owned, terminalId } = await owner.launch({ kind: "pi", name: agentName, ...(launch.tabTitle ? { title: launch.tabTitle } : {}), args: policy.args, environment: { [HERDR_PI_MODE_ENV]: "1", [HERDR_PI_RUN_ENV]: runId, [HERDR_PI_RUNTIME_DIR_ENV]: runtimeDir } }, () => owner.subscribe(() => {}, () => void reconnectSession?.reconnect()));
 -		const manifest = await discoverPlacedBridgeManifest(owner.access, runId, runtimeDir, "The placed Pi did not start the pi-subagents bridge, so its pane was closed. Start pi in a new pane on that machine to see why: it may wait on a prompt (such as a macOS folder-access prompt for the terminal app), exit at startup, or not load the same pi-subagents version as an extension."); if (manifest.protocol !== HERDR_PI_PROTOCOL || manifest.packageVersion !== packageJson.version) throw new Error(`Remote pi-subagents bridge version mismatch (remote ${manifest.packageVersion}, local ${packageJson.version}).`);
-+		const manifest = await discoverPlacedBridgeManifest(owner.access, runId, runtimeDir, "The placed Pi did not start the pi-subagents bridge, so its pane was closed. Start pi in a new pane on that machine to see why: it may wait on a prompt (such as a macOS folder-access prompt for the terminal app), exit at startup, or not load the same pi-subagents version as an extension."); if (claim) {
++		const { owned, terminalId } = await owner.launch({ kind: "pi", name: agentName, ...(launch.tabTitle && !isLocalRexLaunch(launch) ? { title: launch.tabTitle } : {}), args: policy.args, environment: { [HERDR_PI_MODE_ENV]: "1", [HERDR_PI_RUN_ENV]: runId, [HERDR_PI_RUNTIME_DIR_ENV]: runtimeDir } }, () => owner.subscribe(() => {}, () => void reconnectSession?.reconnect()));
++		const manifest = await discoverPlacedBridgeManifest(owner.access, runId, runtimeDir, "The placed Pi did not start the pi-subagents bridge, so its pane was closed. Start pi in a new pane on that machine to see why: it may wait on a prompt (such as a macOS folder-access prompt for the terminal app), exit at startup, or not load the same pi-subagents version as an extension.");
++		if (claim) {
 +			if (!manifest.pid) throw new Error("Local Rex bridge did not identify its writer process.");
 +			claim.lease.updateWriter({ state: "running", pid: manifest.pid });
 +		}
 +		if (manifest.protocol !== HERDR_PI_PROTOCOL || manifest.packageVersion !== packageJson.version) throw new Error(`Remote pi-subagents bridge version mismatch (remote ${manifest.packageVersion}, local ${packageJson.version}).`);
  		const bridgeForward = await connection.forwardRemoteSocket(manifest.socketPath, "bridge"); const bridge = new BridgeChannel(bridgeForward.socketPath, runId);
  		const ready = await waitForReadyBridgeFrame(bridge, 15_000, "Remote Pi bridge handshake timed out.");
- 		if (ready.packageVersion !== packageJson.version || ready.nativeSessionId !== manifest.nativeSessionId || ready.cwd !== machine.cwd) throw new Error("Remote Pi bridge handshake identity mismatch.");
-@@ -184,12 +235,19 @@ async function startPlacedPiSession<C extends PlacementSockets>(launch: ChildSes
- 		const missingRequired = (launch.runtime.requiredTools ?? []).filter((tool) => !(configured.tools as unknown[]).includes(tool));
- 		if (missingRequired.length) throw new Error(`Remote Pi agent '${policy.resources.agent}' did not activate required tools: ${missingRequired.join(", ")}.`);
- 		if (launch.model && configured.model !== launch.model.split(":")[0]) throw new Error(`Remote Pi model '${launch.model}' did not resolve to the requested provider/model.`);
-+		claim?.acknowledge(ready.nativeSessionId, ready.sessionFile, configured.contractDigest);
- 		const target = machine.provider === "herdr-core" ? machine.parentTerminal : editsLocalDisk(machine) ? machine.id : machine.target;
+@@ -188,7 +198,8 @@
  		assertPlacedChildThinkingApplied({ model: launch.model, applied: configured.thinkingLevel });
  		const identity: HerdrRunIdentity = { runId, machineId: machine.id, target, session: owner.host.sessionOf(connection), workspaceId: owned.workspaceId, tabId: owned.tabId, paneId: owned.paneId, terminalId, agentName, nativeSessionId: manifest.nativeSessionId, cwd: machine.cwd, runtimeDir };
++		claim?.acknowledge(ready.nativeSessionId, ready.sessionFile, configured.contractDigest);
  		owner.journal(identity, launch.runtime.runId, policy.sessionFile);
 -		const session = new HerdrPiSession(owner, bridgeForward, bridge, (configured.tools as string[] | undefined), typeof ready.model === "string" ? ready.model : undefined, launch.runtime, ready.initialGit as HerdrRemoteGitStatus | undefined); session.localSessionFile = policy.sessionFile; reconnectSession = session; session.armReconnect(() => reconnectHerdrPiSession(session, launch)); return session;
 -	} catch (error) { await owner.cleanup(); throw error; }
-+		const session = new HerdrPiSession(owner, bridgeForward, bridge, (configured.tools as string[] | undefined), typeof ready.model === "string" ? ready.model : undefined, launch.runtime, ready.initialGit as HerdrRemoteGitStatus | undefined); session.localSessionClaim = claim; session.localSessionFile = claim?.file ?? policy.sessionFile;
-+		reconnectSession = session; session.armReconnect(() => reconnectHerdrPiSession(session, launch)); return session;
-+	} catch (error) {
-+		// Only release after the exact newly allocated pane was closed successfully.
-+		await owner.cleanup();
-+		claim?.lease.release();
-+		throw error;
-+	}
++		const session = new HerdrPiSession(owner, bridgeForward, bridge, (configured.tools as string[] | undefined), typeof ready.model === "string" ? ready.model : undefined, launch.runtime, ready.initialGit as HerdrRemoteGitStatus | undefined); session.localSessionFile = policy.sessionFile; session.localSessionClaim = claim; reconnectSession = session; session.armReconnect(() => reconnectHerdrPiSession(session, launch)); return session;
++	} catch (error) { await owner.cleanup(); claim?.lease.release(); throw error; }
  }
  
- export function createPlacementAwareChildSessionFactory(local: ChildSessionFactory, createRemote: (launch: ChildSessionLaunch) => Promise<ChildSession> = createPlacedPiSession): ChildSessionFactory {
 diff --git a/src/runs/shared/placed-run-owner.ts b/src/runs/shared/placed-run-owner.ts
-index 33993ff..e2f66e4 100644
 --- a/src/runs/shared/placed-run-owner.ts
 +++ b/src/runs/shared/placed-run-owner.ts
-@@ -9,7 +9,7 @@ import { getAgentDir } from "../../shared/utils.ts";
- /** Where placed runs record their panes. */
+@@ -10,5 +10,5 @@
  export function placedRunJournalDir(): string { return path.join(getAgentDir(), "pi-subagents", "herdr-run-journal"); }
  
 -export interface PlacedBridgeManifest { socketPath: string; nativeSessionId: string; packageVersion: string; protocol: number }
 +export interface PlacedBridgeManifest { pid?: number; socketPath: string; nativeSessionId: string; packageVersion: string; protocol: number }
  /** Prints `$1/manifest.json` when it is a regular file, never through a symlink. */
  export const PLACED_MANIFEST_READ_SCRIPT = 'p="$1/manifest.json"; test -f "$p" && test ! -L "$p" && cat "$p"';
- 
-@@ -24,7 +24,7 @@ export async function discoverPlacedBridgeManifest(access: PlacementMachineAcces
- 			let value: unknown; try { value = JSON.parse(result.stdout) as unknown; } catch { throw new Error("Remote bridge manifest is malformed."); }
+@@ -25,5 +25,5 @@
  			const p = value as Record<string, unknown>;
  			if (p.runId !== runId || typeof p.socketPath !== "string" || path.posix.dirname(p.socketPath) !== runtimeDir || typeof p.nativeSessionId !== "string" || typeof p.packageVersion !== "string" || typeof p.protocol !== "number") throw new Error("Remote bridge manifest identity is incomplete or outside its owned runtime directory.");
 -			return { socketPath: p.socketPath, nativeSessionId: p.nativeSessionId, packageVersion: p.packageVersion, protocol: p.protocol };
 +			return { socketPath: p.socketPath, nativeSessionId: p.nativeSessionId, packageVersion: p.packageVersion, protocol: p.protocol, ...(Number.isSafeInteger(p.pid) && (p.pid as number) > 0 ? { pid: p.pid as number } : {}) };
  		}
  		if (Date.now() >= deadline) throw new Error(missing);
- 		await new Promise((resolve) => setTimeout(resolve, 50));
-diff --git a/src/runs/shared/placement-host.ts b/src/runs/shared/placement-host.ts
-index af95c16..e9b5cdf 100644
---- a/src/runs/shared/placement-host.ts
-+++ b/src/runs/shared/placement-host.ts
-@@ -39,6 +39,10 @@ export interface PlacementPaneHost<C extends PlacementSockets = PlacementSockets
- 	/** Create the pane and start the agent in it; call onPane after the pane exists and before the agent starts. */
- 	launch(connection: C, machine: PlacementMachineReference, runId: string, runtimeDir: string, request: PlacementLaunchRequest, onPane: (owned: PlacementOwnedPane) => Promise<void>, options?: PlacementStartOptions): Promise<{ owned: PlacementOwnedPane; terminalId: string }>;
- 	prompt(connection: C, identity: HerdrRunIdentity, text: string, options?: PlacementPromptOptions): Promise<void>;
-+	/** The pane's visible text, for diagnosing a child that never took its task. Optional and best-effort. */
-+	capture?(connection: C, identity: HerdrRunIdentity): Promise<string | undefined>;
-+	/** True when the operator has the pane focused, so an optional close leaves it open. Optional; without it, panes are never closed optionally. */
-+	operatorFocused?(connection: C, owned: PlacementOwnedPane): Promise<boolean>;
- 	subscribe(connection: C, paneId: string, listener: (event: unknown) => void, onDisconnect: (error: Error) => void): Promise<() => void>;
- 	paneEvent(event: unknown, fallback: PlacementRunState): { terminalId: unknown; paneId: unknown; state: PlacementRunState } | undefined;
- 	panes(connection: C, identity: HerdrRunIdentity): Promise<P>;
-diff --git a/src/runs/shared/rex-pane-host.ts b/src/runs/shared/rex-pane-host.ts
-index 8662e54..d85cf8f 100644
---- a/src/runs/shared/rex-pane-host.ts
-+++ b/src/runs/shared/rex-pane-host.ts
-@@ -17,6 +17,7 @@ const sessionInspection = Compile(Type.Object({ session_id: Type.String() }));
- const sessionList = Compile(Type.Object({ sessions: Type.Array(Type.Object({ session_id: Type.String(), label: Type.Optional(Type.String()) })) }));
- const createdWindow = Compile(Type.Object({ window_id: Type.String(), block_ids: Type.Tuple([Type.String()]) }));
- const sessionWindows = Compile(Type.Object({ windows: Type.Array(Type.Object({ window_id: Type.String(), label: Type.Optional(Type.String()), layers: Type.Array(Type.Object({ blocks: Type.Array(Type.Object({ block_id: Type.String() })) })) })) }));
-+const sessionFocus = Compile(Type.Object({ active_window_id: Type.Optional(Type.String()), windows: Type.Array(Type.Object({ window_id: Type.String(), focused_block_id: Type.Optional(Type.String()) })) }));
- const blockProcess = Compile(Type.Object({ foreground: Type.Object({ pid: Type.Integer() }) }));
- const bridgeManifestPid = Compile(Type.Object({ pid: Type.Integer() }));
- 
-@@ -230,9 +231,25 @@ export const rexPaneHost = {
- 		return { owned, terminalId: owned.paneId };
- 	},
- 	async prompt(connection, identity, text) {
-+		// --submit pastes the text and presses Enter as one input, so a keystroke from elsewhere cannot land between them.
-+		const submitted = await runRex(connection, ["send", "--submit", "-s", connection.session, "-b", identity.paneId, "--", text], "send --submit");
-+		if (submitted.status === 0) return;
-+		if (!/unknown flag/iu.test(submitted.stderr)) requireRexSuccess(submitted, "send --submit");
-+		// An older Rex without --submit: type the text, then press Enter.
- 		requireRexSuccess(await runRex(connection, ["send", "-s", connection.session, "-b", identity.paneId, "--", text], "send"), "send");
- 		requireRexSuccess(await runRex(connection, ["send-key", "-s", connection.session, "-b", identity.paneId, "enter"], "send-key"), "send-key");
- 	},
-+	async operatorFocused(connection, owned) {
-+		const inspected = await runRex(connection, ["session", "inspect", connection.session, "--json"], "session inspect");
-+		requireRexSuccess(inspected, "session inspect");
-+		const view = parseRexJson(inspected.stdout, sessionFocus, "session inspect");
-+		if (!view) return true;
-+		return view.active_window_id === owned.tabId && view.windows.some((window) => window.window_id === owned.tabId && window.focused_block_id === owned.paneId);
-+	},
-+	async capture(connection, identity) {
-+		const captured = await runRex(connection, ["block", "capture", "-s", connection.session, "-b", identity.paneId, "--trim"], "block capture");
-+		return captured.status === 0 ? captured.stdout : undefined;
-+	},
- 	async subscribe() { return () => {}; },
- 	paneEvent() { return undefined; },
- 	async panes(connection, identity) {
+diff --git a/src/runs/shared/placed-run-panes.ts b/src/runs/shared/placed-run-panes.ts
+--- a/src/runs/shared/placed-run-panes.ts
++++ b/src/runs/shared/placed-run-panes.ts
+@@ -5,4 +5,5 @@
+ import type { HerdrPaneCandidate } from "./herdr-pane-host.ts";
+ import type { HerdrRunIdentity } from "./herdr-placed-run.ts";
++import { rexSessionRecordPath } from "./rex-session-restore.ts";
+ import { placedRunJournalDir } from "./placed-run-owner.ts";
+ import type { PlacementMachineAccess, PlacementPaneHost, PlacementSockets } from "./placement-host.ts";
+@@ -101,5 +102,12 @@
+ export async function closePlacedRunPanes(match: PlacedRunPaneMatch, deps: { journalDir?: string; hostFor?: (record: PlacedRunPaneRecord) => Promise<Host>; sshAccess?: PlacementMachineAccess; confirmGone?: typeof paneConfirmedGone } = {}): Promise<{ closed: number; failures: string[] }> {
+ 	const failures: string[] = []; let closed = 0;
+-	for (const record of openPlacedRunPanes(match, deps.journalDir)) {
++	const panes = openPlacedRunPanes(match, deps.journalDir);
++	// Only resume passes a transcript. Foreground runs have no recovery descriptor;
++	// never let generic resume close a local Rex writer or relaunch it unplaced.
++	if (match.sessionFile && (panes.some(({ machine }) => machine.provider === "rex" && machine.id === "local")
++		|| fs.existsSync(rexSessionRecordPath(canonical(match.sessionFile))))) {
++		return { closed: 0, failures: ["Resuming this worker requires a local Rex recovery descriptor."] };
++	}
++	for (const record of panes) {
+ 		try {
+ 			const host = await (deps.hostFor ? deps.hostFor(record) : hostFor(record, deps));
 diff --git a/src/runs/shared/rex-session-restore.ts b/src/runs/shared/rex-session-restore.ts
 new file mode 100644
-index 0000000..1cb2c26
 --- /dev/null
 +++ b/src/runs/shared/rex-session-restore.ts
-@@ -0,0 +1,89 @@
+@@ -0,0 +1,99 @@
 +/** Local Rex restoration uses Pi's canonical transcript, never the terminal or bridge replay. */
 +import { createHash } from "node:crypto";
 +import * as fs from "node:fs";
 +import * as path from "node:path";
 +import type { ChildSessionLaunch } from "./child-session.ts";
-+import { acquireSessionLease, type SessionLeaseHandle } from "./session-lease.ts";
++import { acquireSessionLease, sessionLeaseConflict, type SessionLeaseHandle } from "./session-lease.ts";
 +import { getAgentDir } from "../../shared/utils.ts";
 +
 +export interface RexSessionRecord {
@@ -339,6 +242,16 @@ index 0000000..1cb2c26
 +export const rexSessionRecordPath = (file: string) => `${file}.rex-owner.json`;
 +export const isLocalRexLaunch = (launch: ChildSessionLaunch) => launch.machine?.provider === "rex" && launch.machine.id === "local";
 +export const rexContractDigest = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
++
++const rexLeaseOptions = () => ({ rootDir: path.join(getAgentDir(), "pi-subagents", "rex-session-leases") });
++
++// Check before upstream closes a previous pane. Idle Pi processes are still writers.
++export function assertLocalRexWriterGone(file: string): void {
++	const canonical = fs.realpathSync(file);
++	readRecord(canonical);
++	const conflict = sessionLeaseConflict(rexSessionRecordPath(canonical), rexLeaseOptions());
++	if (conflict) throw new Error(conflict);
++}
 +
 +function readRecord(file: string): RexSessionRecord {
 +	const recordPath = rexSessionRecordPath(file);
@@ -361,7 +274,7 @@ index 0000000..1cb2c26
 +function expectedRecord(launch: ChildSessionLaunch): RexSessionRecord {
 +	const parentSessionId = launch.runtime.orchestratorSessionId;
 +	if (!parentSessionId) throw new Error("Persistent local Rex workers require an owning parent session.");
-+	return { version: 1, parentSessionId, cwd: fs.realpathSync(launch.machine?.cwd ?? launch.cwd), resourcesDigest: rexContractDigest({ resources: launch.remoteResources, model: launch.model, noSkills: launch.noSkills, noContextFiles: launch.noContextFiles }) };
++	return { version: 1, parentSessionId, cwd: fs.realpathSync(launch.machine?.cwd ?? launch.cwd), resourcesDigest: rexContractDigest({ resources: launch.remoteResources, model: launch.model, excludeTools: launch.excludeTools, noSkills: launch.noSkills, noContextFiles: launch.noContextFiles }) };
 +}
 +
 +/** Read-only preflight. Arbitrary transcripts/forks and foreign parents cannot be adopted. */
@@ -400,9 +313,9 @@ index 0000000..1cb2c26
 +		// wx also refuses orphaned/ambiguous failed launches rather than silently taking them over.
 +		fs.writeFileSync(recordPath, JSON.stringify(record), { mode: 0o600, flag: "wx" });
 +	}
-+	const lease = acquireSessionLease({ sessionFile: recordPath, runId: launch.runtime.runId ?? "rex-worker", sourceRunId: launch.runtime.runId ?? "rex-worker", parentSessionId: record.parentSessionId }, { rootDir: path.join(getAgentDir(), "pi-subagents", "rex-session-leases") });
++	const lease = acquireSessionLease({ sessionFile: recordPath, runId: launch.runtime.runId ?? "rex-worker", sourceRunId: launch.runtime.runId ?? "rex-worker", parentSessionId: record.parentSessionId }, rexLeaseOptions());
 +	return { file, record, lease, acknowledge(nativeSessionId, sessionFile, contractDigest) {
-+		if (typeof nativeSessionId !== "string" || typeof sessionFile !== "string" || path.resolve(sessionFile) !== file || typeof contractDigest !== "string" || !/^[a-f0-9]{64}$/.test(contractDigest)) throw new Error("Local Rex worker did not acknowledge its transcript and contract.");
++		if (typeof nativeSessionId !== "string" || typeof sessionFile !== "string" || fs.realpathSync(path.dirname(sessionFile)) !== path.dirname(file) || path.basename(sessionFile) !== path.basename(file) || typeof contractDigest !== "string" || !/^[a-f0-9]{64}$/.test(contractDigest)) throw new Error("Local Rex worker did not acknowledge its transcript and contract.");
 +		if (exists && (record.nativeSessionId !== nativeSessionId || record.contractDigest !== contractDigest)) throw new Error("Local Rex restored worker identity or resolved contract changed.");
 +		record.nativeSessionId = nativeSessionId;
 +		record.contractDigest = contractDigest;
@@ -410,24 +323,19 @@ index 0000000..1cb2c26
 +	} };
 +}
 diff --git a/src/shared/types.ts b/src/shared/types.ts
-index 7e8a2bb..81933ca 100644
 --- a/src/shared/types.ts
 +++ b/src/shared/types.ts
-@@ -834,6 +834,8 @@ export interface RunFanoutRejection extends RunFanoutBudgetSnapshot {
- }
+@@ -835,4 +835,6 @@
  
  export interface SteeringRecoveryDescriptor {
 +	/** Retain local Rex placement even if the role default changes before revival. */
 +	localRex?: true;
  	/** Captured response identity authority; absence means no declared aliases on revival. */
  	modelResponseAliases?: Record<string, string[]>;
- 	version: 1;
 diff --git a/test/unit/async-resume.test.ts b/test/unit/async-resume.test.ts
-index 63928ab..d700a7c 100644
 --- a/test/unit/async-resume.test.ts
 +++ b/test/unit/async-resume.test.ts
-@@ -573,6 +573,10 @@ describe("async resume lookup", () => {
- 			assert.deepEqual(valid.recoveryDescriptor?.extensionBindings, { "shepherd.dispatch/1": { role: "coder" } });
+@@ -574,4 +574,8 @@
  			assert.deepEqual(valid.recoveryDescriptor?.requiredExtensions, [{ id: "provider", path: path.join(root, "provider.mjs") }]);
  			assert.ok(Object.isFrozen(valid.recoveryDescriptor?.requiredExtensions));
 +			writeJson(recoveryDescriptorPath(path.dirname(asyncDir), path.basename(asyncDir)), { ...descriptor, localRex: true });
@@ -436,172 +344,37 @@ index 63928ab..d700a7c 100644
 +			assert.throws(() => resolveAsyncResumeTarget({ id: "run-descriptor" }, { asyncDirRoot: asyncRoot, resultsDir }), /Invalid localRex/);
  			const currentAgent = {
  				name: "worker", description: "Current", systemPrompt: "Current", systemPromptMode: "replace",
- 				inheritProjectContext: false, inheritGlobalContext: false, inheritSkills: false,
-diff --git a/test/unit/placed-prompt-acceptance.test.ts b/test/unit/placed-prompt-acceptance.test.ts
-new file mode 100644
-index 0000000..ba580e0
---- /dev/null
-+++ b/test/unit/placed-prompt-acceptance.test.ts
-@@ -0,0 +1,99 @@
-+import assert from "node:assert/strict";
-+import { afterEach, beforeEach, describe, it } from "node:test";
-+import * as fs from "node:fs";
-+import * as os from "node:os";
-+import * as path from "node:path";
-+import { BridgeChannel, HerdrPiSession, placedPromptAcceptance, type HerdrRunIdentity } from "../../src/runs/shared/herdr-placed-run.ts";
-+import type { HerdrPlacedRunOwner } from "../../src/runs/shared/herdr-pane-host.ts";
-+import { HERDR_PI_MODE_ENV, HERDR_PI_RUN_ENV, HERDR_PI_RUNTIME_DIR_ENV } from "../../src/runs/shared/herdr-pi-protocol.ts";
-+import registerHerdrPiBridge from "../../src/extension/herdr-pi-bridge.ts";
-+
-+const machine = { provider: "rex" as const, id: "local", label: "local", target: "local", cwd: process.cwd() };
-+const runtime = { runId: "run", agent: "worker", childIndex: 0, fanoutChild: false, depth: 1, maxDepth: 1, inheritProjectContext: true, inheritGlobalContext: true, inheritSkills: false, fast: false, waitTool: { enabled: true } };
-+
-+interface Harness { session: HerdrPiSession; sent: string[]; cleanups: boolean[]; captures: number; deliver(command: string): Promise<void>; close(): Promise<void> }
-+
-+/** A real child-side bridge and parent session, with the terminal replaced: `deliver` plays the part of Pi running a typed command. */
-+async function harness(name: string, tools: string[], typed: (command: string, attempt: number, deliver: (command: string) => Promise<void>) => Promise<void> | void, focused = false): Promise<Harness> {
-+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ppa-")), runId = `run_${name}`;
-+	const old = { mode: process.env[HERDR_PI_MODE_ENV], run: process.env[HERDR_PI_RUN_ENV], dir: process.env[HERDR_PI_RUNTIME_DIR_ENV] };
-+	process.env[HERDR_PI_MODE_ENV] = "1"; process.env[HERDR_PI_RUN_ENV] = runId; process.env[HERDR_PI_RUNTIME_DIR_ENV] = dir;
-+	const handlers = new Map<string, Function>(); let command: Function | undefined;
-+	const ctx = { sessionManager: { getSessionId: () => "native", getSessionFile: () => path.join(dir, "session.jsonl") }, model: { provider: "p", id: "m" }, isIdle: () => true, hasPendingMessages: () => false, abort() {} };
-+	const pi = { registerTool() {}, registerCommand(_name: string, options: { handler: Function }) { command = options.handler; }, on(event: string, handler: Function) { handlers.set(event, handler); }, getActiveTools: () => tools, getAllTools: () => tools.map((tool) => ({ name: tool })), setActiveTools() {}, sendUserMessage() { queueMicrotask(() => handlers.get("agent_settled")?.({}, ctx)); } };
-+	registerHerdrPiBridge(pi as never); handlers.get("session_start")?.({}, ctx);
-+	const bridge = new BridgeChannel(path.join(dir, "bridge.sock"), runId); await bridge.configure({ agent: "worker", toolCeiling: tools });
-+	const sent: string[] = [], cleanups: boolean[] = []; let captures = 0;
-+	const deliver = async (typedCommand: string) => { await command!(typedCommand.replace(/^\/pi-subagents-bridge /u, ""), ctx); };
-+	const identity: HerdrRunIdentity = { runId, machineId: "local", target: "local", session: "session:x", workspaceId: "session:x", tabId: "window:x", paneId: "block:x", terminalId: "block:x", agentName: "pi-x", nativeSessionId: "native", cwd: process.cwd(), runtimeDir: dir };
-+	const host = { async prompt(_connection: unknown, _identity: unknown, text: string) { sent.push(text); await typed(text, sent.length, deliver); }, async capture() { captures++; return "line 1\n> /pi-subagents-bridge lost\n"; }, async operatorFocused() { return focused; } };
-+	const owner = { identity, machine, connection: {}, host, owned: { workspaceId: "session:x", tabId: "window:x", paneId: "block:x" }, async cleanup(close: boolean) { cleanups.push(close); } } as unknown as HerdrPlacedRunOwner;
-+	const session = new HerdrPiSession(owner, { async close() {} }, bridge, tools, "p/m", runtime);
-+	return { session, sent, cleanups, get captures() { return captures; }, deliver, async close() { await session.dispose(); bridge.close(); handlers.get("session_shutdown")?.(); for (const [key, value] of [[HERDR_PI_MODE_ENV, old.mode], [HERDR_PI_RUN_ENV, old.run], [HERDR_PI_RUNTIME_DIR_ENV, old.dir]] as const) value === undefined ? delete process.env[key] : process.env[key] = value; fs.rmSync(dir, { recursive: true, force: true }); } } as Harness;
-+}
-+
-+describe("placed prompt acceptance", { skip: process.platform === "win32" }, () => {
-+	const saved = { ...placedPromptAcceptance };
-+	beforeEach(() => { placedPromptAcceptance.timeoutMs = 100; placedPromptAcceptance.attempts = 2; });
-+	afterEach(() => { Object.assign(placedPromptAcceptance, saved); });
-+
-+	it("runs a task whose command is accepted the first time", async () => {
-+		const h = await harness("first", ["read", "edit"], (command, _attempt, deliver) => deliver(command));
-+		try { await h.session.prompt("do it"); assert.equal(h.sent.length, 1); } finally { await h.close(); }
-+		assert.deepEqual(h.cleanups, [false], "a writer's pane stays open after it finishes");
-+	});
-+
-+	it("resends a lost command once and runs the task", async () => {
-+		const h = await harness("resend", ["read", "edit"], (command, attempt, deliver) => attempt === 1 ? undefined : deliver(command));
-+		try { await h.session.prompt("do it"); assert.equal(h.sent.length, 2); assert.equal(h.sent[0], h.sent[1]); } finally { await h.close(); }
-+		assert.deepEqual(h.cleanups, [false]);
-+	});
-+
-+	it("fails a task that is never accepted, with the pane's last screen, and closes the pane", async () => {
-+		const h = await harness("lost", ["read", "edit"], () => undefined);
-+		try {
-+			await assert.rejects(h.session.prompt("do it"), (error: Error) => /did not accept its task/u.test(error.message) && /pane will be closed/u.test(error.message) && /Last screen:\nline 1/u.test(error.message));
-+			assert.equal(h.sent.length, 2); assert.equal(h.captures, 1);
-+		} finally { await h.close(); }
-+		assert.deepEqual(h.cleanups, [true], "a child that never started is closed");
-+	});
-+
-+	it("leaves the pane open when a later prompt is lost after the task started", async () => {
-+		let lose = false;
-+		const h = await harness("later", ["read", "edit"], (command, _attempt, deliver) => lose ? undefined : deliver(command));
-+		try {
-+			await h.session.prompt("first");
-+			lose = true;
-+			await assert.rejects(h.session.prompt("second"), (error: Error) => /did not accept its task/u.test(error.message) && !/pane will be closed/u.test(error.message));
-+		} finally { await h.close(); }
-+		assert.deepEqual(h.cleanups, [false]);
-+	});
-+});
-+
-+describe("closing a read-only child's pane", { skip: process.platform === "win32" }, () => {
-+	const saved = { ...placedPromptAcceptance };
-+	beforeEach(() => { placedPromptAcceptance.timeoutMs = 100; placedPromptAcceptance.attempts = 2; });
-+	afterEach(() => { Object.assign(placedPromptAcceptance, saved); });
-+
-+	it("closes the pane of a child without edit once its task succeeds", async () => {
-+		const h = await harness("readonly", ["read", "bash", "write"], (command, _attempt, deliver) => deliver(command));
-+		try { await h.session.prompt("look"); } finally { await h.close(); }
-+		assert.deepEqual(h.cleanups, [true]);
-+	});
-+
-+	it("leaves a read-only child's pane open while the operator has it focused", async () => {
-+		const h = await harness("rofocus", ["read"], (command, _attempt, deliver) => deliver(command), true);
-+		try { await h.session.prompt("look"); } finally { await h.close(); }
-+		assert.deepEqual(h.cleanups, [false]);
-+	});
-+
-+	it("leaves a read-only child's pane open when its task did not succeed", async () => {
-+		const h = await harness("rofail", ["read"], () => undefined);
-+		try { await h.session.prompt("first").catch(() => undefined); } finally { await h.close(); }
-+		assert.deepEqual(h.cleanups, [true], "a child that never started is closed as before");
-+		let lose = false;
-+		const g = await harness("rofail2", ["read"], (command, _attempt, deliver) => lose ? undefined : deliver(command));
-+		try { await g.session.prompt("first"); lose = true; await g.session.prompt("second").catch(() => undefined); } finally { await g.close(); }
-+		assert.deepEqual(g.cleanups, [false]);
-+	});
-+});
-diff --git a/test/unit/rex-pane-host.test.ts b/test/unit/rex-pane-host.test.ts
-index 5d82341..934018a 100644
---- a/test/unit/rex-pane-host.test.ts
-+++ b/test/unit/rex-pane-host.test.ts
-@@ -19,16 +19,19 @@ case "$*" in
-   *" block inspect "*) key=inspect;;
-   *" block close "*) key=close;;
-   *" window new "*) key=window;;
-+  *" send --submit "*) key=submit;;
-   *) key=other;;
- esac
- n=$(($(cat "$d/$key.n" 2>/dev/null || echo 0) + 1)); echo "$n" > "$d/$key.n"
- code=$(sed -n "\${n}p" "$d/$key" 2>/dev/null); [ -n "$code" ] || code=$(tail -n 1 "$d/$key" 2>/dev/null); [ -n "$code" ] || code=0
- if [ -f "$d/$key.out" ]; then cat "$d/$key.out"; elif [ "$key" = session ] && [ "$code" = 0 ]; then printf '{"session_id":"%s"}' "$FAKE_REX_SESSION"; fi
-+if [ -f "$d/$key.err" ]; then cat "$d/$key.err" >&2; fi
- [ "$code" = 0 ] || echo "fake rex exit $code" >&2
- exit "$code"
- `;
- const session = "session:fake-1", machine: RexMachineReference = { provider: "rex", id: "local", session, server: "unix:///tmp/fake-rex.sock", cwd: "/tmp" };
- const owned = { workspaceId: session, tabId: "window:w1", paneId: "block:b1" };
-+const identity = { runId: "run_x", machineId: "local", target: "local", session, workspaceId: session, tabId: "window:w1", paneId: "block:b1", terminalId: "block:b1", agentName: "pi-x", nativeSessionId: "native", cwd: "/tmp", runtimeDir: "/tmp/x" };
- function withEnv(values: Record<string, string>): () => void {
- 	const previous = Object.fromEntries(Object.keys(values).map((name) => [name, process.env[name]]));
- 	Object.assign(process.env, values);
-@@ -62,6 +65,29 @@ describe("Rex pane host exit codes and cleanup", { skip: process.platform === "w
- 		]);
+diff --git a/test/unit/placed-resume.test.ts b/test/unit/placed-resume.test.ts
+--- a/test/unit/placed-resume.test.ts
++++ b/test/unit/placed-resume.test.ts
+@@ -73,6 +73,6 @@
+ 
+ describe("closing a finished placed run's panes", () => {
+-	const record = (journalDir: string, name: string, sourceRunId: string, paneId: string, extra: { state?: string; sessionFile?: string } = {}) =>
+-		fs.writeFileSync(path.join(journalDir, `${name}.json`), JSON.stringify({ version: 1, identity: { runId: name, machineId: "local", target: "local", session: "session:s1", workspaceId: "session:s1", tabId: `window:${paneId}`, paneId, terminalId: paneId, agentName: `pi-${name}`, nativeSessionId: "native", cwd: "/repo", runtimeDir: "/tmp/rt" }, machine: rexLocal, sourceRunId, ...(extra.sessionFile ? { sessionFile: extra.sessionFile } : {}), state: extra.state ?? "ready", updatedAt: 1 }));
++	const record = (journalDir: string, name: string, sourceRunId: string, paneId: string, extra: { state?: string; sessionFile?: string; provider?: "herdr" } = {}) =>
++		fs.writeFileSync(path.join(journalDir, `${name}.json`), JSON.stringify({ version: 1, identity: { runId: name, machineId: "local", target: "local", session: "session:s1", workspaceId: "session:s1", tabId: `window:${paneId}`, paneId, terminalId: paneId, agentName: `pi-${name}`, nativeSessionId: "native", cwd: "/repo", runtimeDir: "/tmp/rt" }, machine: extra.provider ? { provider: extra.provider, id: "local" } : rexLocal, sourceRunId, ...(extra.sessionFile ? { sessionFile: extra.sessionFile } : {}), state: extra.state ?? "ready", updatedAt: 1 }));
+ 	const fakeHost = (closed: string[], failFor?: string) => async () => ({
+ 		connect: async () => ({ close: async () => {} }),
+@@ -99,5 +99,5 @@
  	});
  
-+	it("submits a bridge command as one paste-and-Enter input", async () => {
-+		const connection = await connect();
-+		await rexPaneHost.prompt(connection, { ...identity }, "/pi-subagents-bridge 1_ab");
-+		assert.deepEqual(calls().slice(1), [`--autostart=false -S ${machine.server} send --submit -s ${session} -b block:b1 -- /pi-subagents-bridge 1_ab`]);
-+	});
-+
-+	it("types then presses Enter on a Rex without --submit, and otherwise reports a failed submit", async () => {
-+		const connection = await connect(); script("submit", [1]); fs.writeFileSync(path.join(dir, "submit.err"), "Error: unknown flag: --submit\n");
-+		await rexPaneHost.prompt(connection, { ...identity }, "/pi-subagents-bridge 1_ab");
-+		assert.deepEqual(calls().slice(2), [`--autostart=false -S ${machine.server} send -s ${session} -b block:b1 -- /pi-subagents-bridge 1_ab`, `--autostart=false -S ${machine.server} send-key -s ${session} -b block:b1 enter`]);
-+		fs.rmSync(path.join(dir, "submit.err")); fs.rmSync(path.join(dir, "submit.n")); script("submit", [3]);
-+		await assert.rejects(rexPaneHost.prompt(connection, { ...identity }, "/pi-subagents-bridge 2_cd"), /target no longer exists/u);
-+	});
-+
-+	it("reports the pane focused only when its window is active and the pane is that window's focus", async () => {
-+		const connection = await connect();
-+		const view = (active: string, focused: string) => fs.writeFileSync(path.join(dir, "session.out"), JSON.stringify({ session_id: session, active_window_id: active, windows: [{ window_id: "window:w1", focused_block_id: focused }, { window_id: "window:w2", focused_block_id: "block:b9" }] }));
-+		view("window:w1", "block:b1"); assert.equal(await rexPaneHost.operatorFocused(connection, owned), true);
-+		view("window:w2", "block:b1"); assert.equal(await rexPaneHost.operatorFocused(connection, owned), false);
-+		view("window:w1", "block:b2"); assert.equal(await rexPaneHost.operatorFocused(connection, owned), false);
-+		fs.writeFileSync(path.join(dir, "session.out"), "{}"); assert.equal(await rexPaneHost.operatorFocused(connection, owned), true, "an unreadable view keeps the pane");
-+	});
-+
- 	it("treats an already-gone block as closed without closing anything", async () => {
- 		const connection = await connect(); script("inspect", [3]);
- 		await closeOwnedRexPane(connection, owned);
+-	it("also closes the pane of an earlier resume that writes the same transcript", async () => {
++	it("also closes a Herdr pane of an earlier resume that writes the same transcript", async () => {
+ 		const journalDir = tempDir();
+ 		try {
+@@ -105,5 +105,5 @@
+ 			fs.writeFileSync(transcript, "{}\n");
+ 			record(journalDir, "a_1", "run-a", "block:a1", { state: "closed", sessionFile: transcript });
+-			record(journalDir, "b_1", "run-b", "block:b1", { sessionFile: transcript });
++			record(journalDir, "b_1", "run-b", "block:b1", { sessionFile: transcript, provider: "herdr" });
+ 			record(journalDir, "c_1", "run-c", "block:c1", { sessionFile: path.join(journalDir, "other.jsonl") });
+ 			const closed: string[] = [];
 diff --git a/test/unit/rex-restore-smoke.test.ts b/test/unit/rex-restore-smoke.test.ts
 new file mode 100644
-index 0000000..f28785b
 --- /dev/null
 +++ b/test/unit/rex-restore-smoke.test.ts
-@@ -0,0 +1,98 @@
+@@ -0,0 +1,97 @@
 +import assert from "node:assert/strict";
 +import { spawn, spawnSync } from "node:child_process";
 +import * as fs from "node:fs";
@@ -671,7 +444,7 @@ index 0000000..f28785b
 +		await first.prompt("Remember native-history-7439.");
 +		assert.equal(requests.length, 1);
 +		const transcript = fs.readFileSync(file, "utf8"); assert.match(transcript, /first-native-answer-7439/);
-+		const follow = { ...launch, runtime: { ...launch.runtime, runId: "restore-second" } };
++		const follow = { ...launch, restoresOwnSession: true, runtime: { ...launch.runtime, runId: "restore-second" } };
 +		await assert.rejects(factory.create(follow), /already owned/);
 +		assert.equal(requests.length, 1, "duplicate claim must not dispatch a task");
 +		await first.abort(); await first.dispose();
@@ -688,10 +461,9 @@ index 0000000..f28785b
 +		assert.match(JSON.stringify(requests[1].messages), /first-native-answer-7439/);
 +		assert.match(fs.readFileSync(file, "utf8"), /restored-native-answer-7439/);
 +		assert.equal(fs.readFileSync(file, "utf8").split('"type":"session"').length - 1, 1);
-+		// No abort: the worker is read-only and its prompt succeeded, so disposal closes its background tab.
-+		await restored.dispose();
++		await restored.abort(); await restored.dispose();
 +		assert.equal(rex(["block", "inspect", "-s", session, restored.identity.paneId]).status, 3);
-+		console.log("[rex-restore] real Pi: same native identity, original history sent once, background tab, duplicate rejected, aborted and finished read-only panes confirmed closed");
++		console.log("[rex-restore] real Pi: same native identity, original history sent once, background tab, duplicate rejected, both panes confirmed closed");
 +	} finally {
 +		for (const child of children) { await child.abort().catch(() => {}); await child.dispose().catch(() => {}); }
 +		if (previous === undefined) delete process.env.PI_SUBAGENT_PI_BINARY; else process.env.PI_SUBAGENT_PI_BINARY = previous;
@@ -702,17 +474,17 @@ index 0000000..f28785b
 +});
 diff --git a/test/unit/rex-session-restore.test.ts b/test/unit/rex-session-restore.test.ts
 new file mode 100644
-index 0000000..d57f049
 --- /dev/null
 +++ b/test/unit/rex-session-restore.test.ts
-@@ -0,0 +1,95 @@
+@@ -0,0 +1,125 @@
 +import assert from "node:assert/strict";
 +import * as fs from "node:fs";
 +import * as os from "node:os";
 +import * as path from "node:path";
 +import { afterEach, test } from "node:test";
 +import type { ChildSessionLaunch } from "../../src/runs/shared/child-session.ts";
-+import { claimLocalRexSession, localRexSessionFile, rexContractDigest, rexSessionRecordPath, validateLocalRexRestore } from "../../src/runs/shared/rex-session-restore.ts";
++import { assertLocalRexWriterGone, claimLocalRexSession, localRexSessionFile, rexContractDigest, rexSessionRecordPath, validateLocalRexRestore } from "../../src/runs/shared/rex-session-restore.ts";
++import { closePlacedRunPanes, openPlacedRunPanes } from "../../src/runs/shared/placed-run-panes.ts";
 +import { serializeHerdrPiLaunch } from "../../src/runs/shared/herdr-placed-run.ts";
 +
 +const roots: string[] = [];
@@ -734,7 +506,7 @@ index 0000000..d57f049
 +
 +test("persistent local launch names the exact transcript without changing remote launches", () => {
 +	const f = fixture();
-+	assert.deepEqual(serializeHerdrPiLaunch(f.launch).args, ["--session", f.file, "--no-skills", "--no-prompt-templates", "--no-context-files", "--model", "provider/model"]);
++	assert.deepEqual(serializeHerdrPiLaunch(f.launch).args, ["--no-skills", "--no-prompt-templates", "--no-context-files", "--model", "provider/model", "--session", f.file]);
 +	assert.equal(localRexSessionFile({ ...f.launch, storage: { kind: "dir", sessionDir: f.cwd } }), f.file);
 +	assert.equal(localRexSessionFile({ ...f.launch, storage: { kind: "memory" } }), undefined);
 +	assert.equal(localRexSessionFile({ ...f.launch, machine: { provider: "rex", id: "remote", target: "remote.example", cwd: f.cwd } }), undefined);
@@ -746,6 +518,7 @@ index 0000000..d57f049
 +	claim.acknowledge("native-one", f.file, digest);
 +	const before = fs.readFileSync(f.file);
 +	claim.lease.release();
++	assert.doesNotThrow(() => assertLocalRexWriterGone(f.file));
 +	const restored = claimLocalRexSession({ ...f.launch, runtime: { ...f.launch.runtime, runId: "second" } })!;
 +	leases.push(restored.lease);
 +	restored.acknowledge("native-one", f.file, digest);
@@ -756,7 +529,33 @@ index 0000000..d57f049
 +test("live owner, including a retained idle Pi, blocks a second writer", () => {
 +	const f = fixture(), claim = f.create(); f.persist(); claim.acknowledge("native-one", f.file, rexContractDigest("contract"));
 +	claim.lease.updateWriter({ state: "running", pid: process.pid });
++	assert.throws(() => assertLocalRexWriterGone(f.file), /already owned/);
 +	assert.throws(() => claimLocalRexSession(f.launch), /already owned/);
++});
++
++test("foreground resume without an async descriptor never closes a retained local Rex writer", async () => {
++	const f = fixture(), claim = f.create(); f.persist();
++	claim.acknowledge("native-one", f.file, rexContractDigest("contract"));
++	claim.lease.updateWriter({ state: "running", pid: process.pid });
++	const journalDir = path.join(f.cwd, "journal");
++	fs.mkdirSync(journalDir);
++	fs.writeFileSync(path.join(journalDir, "foreground.json"), JSON.stringify({
++		version: 1, sourceRunId: "foreground", sessionFile: f.file, machine: f.launch.machine,
++		identity: { runId: "pane", workspaceId: "workspace", tabId: "tab", paneId: "block" },
++	}));
++	const match = { sourceRunId: "foreground", sessionFile: f.file };
++	let closes = 0;
++	const hostFor = async () => ({
++		connect: async () => ({ close: async () => {} }),
++		closeOwnedPane: async () => { closes++; },
++	}) as never;
++	const result = await closePlacedRunPanes(match, { journalDir, hostFor });
++	assert.equal(closes, 0);
++	assert.match(result.failures.join(" "), /local Rex recovery descriptor/);
++	assert.equal(openPlacedRunPanes(match, journalDir).length, 1);
++	fs.unlinkSync(path.join(journalDir, "foreground.json"));
++	const orphan = await closePlacedRunPanes(match, { journalDir, hostFor });
++	assert.match(orphan.failures.join(" "), /local Rex recovery descriptor/);
 +});
 +
 +test("foreign parent and changed cwd/model/tools are refused before launch", () => {
@@ -765,16 +564,18 @@ index 0000000..d57f049
 +		{ ...f.launch, runtime: { ...f.launch.runtime, orchestratorSessionId: "other-parent" } },
 +		{ ...f.launch, machine: { ...f.launch.machine!, cwd: os.tmpdir() } },
 +		{ ...f.launch, model: "provider/other" },
++		{ ...f.launch, excludeTools: ["read"] },
 +		{ ...f.launch, remoteResources: { agent: "worker", toolCeiling: ["read", "write"] } },
-+	]) assert.throws(() => serializeHerdrPiLaunch(launch), /parent, workspace, or launch contract changed/);
++	]) assert.throws(() => claimLocalRexSession(launch), /parent, workspace, or launch contract changed/);
 +});
 +
 +test("forks, unacknowledged launches and corrupt headers cannot be restored", () => {
 +	const f = fixture(); f.persist();
-+	assert.throws(() => serializeHerdrPiLaunch(f.launch), /ENOENT/);
++	assert.throws(() => serializeHerdrPiLaunch(f.launch), /forked context/);
++	assert.throws(() => claimLocalRexSession(f.launch), /ENOENT/);
 +	fs.unlinkSync(f.file);
 +	const claim = f.create(); f.persist();
-+	assert.throws(() => serializeHerdrPiLaunch(f.launch), /no acknowledged worker identity/);
++	assert.throws(() => claimLocalRexSession(f.launch), /no acknowledged worker identity/);
 +	claim.acknowledge("native-one", f.file, rexContractDigest("contract"));
 +	fs.writeFileSync(f.file, JSON.stringify({ type: "session", id: "different", cwd: f.cwd }) + "\n");
 +	assert.throws(() => validateLocalRexRestore(f.launch, f.file), /transcript identity/);

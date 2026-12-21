@@ -17,7 +17,7 @@
       "id": "worker-launch-labels",
       "prompt": "Launch a worker to review the auth diff, then launch two parallel workers to check the API and CLI docs independently.",
       "activate": true,
-      "expected": ["The direct launch sets a short top-level label", "Each parallel task sets its own short distinct label in args.tasks[].label", "No Rex tab renames; run IDs remain the tracking and acceptance identifiers"]
+      "expected": ["The direct launch sets a short top-level label", "Each parallel task sets its own short distinct label in tasks[].label", "No Rex tab renames; run IDs remain the tracking and acceptance identifiers"]
     },
     {
       "id": "explicit-no-delegation",

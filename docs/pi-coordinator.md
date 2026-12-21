@@ -10,8 +10,13 @@ side-effect authority. Managed children cannot delegate further.
 
 `coordinator-workflow` supplies the multi-workstream procedure. pi-subagents owns
 managed worker lifecycle, missions, supervisor requests, artifacts, and results.
-Intercom remains for peer sessions. Rex supplies visible background tabs, not a
-second scheduler. There is no periodic manager LLM or automatic mutation replay.
+In 0.91, `subagent` launches one child or a `tasks` array. Scripts use
+`subagent_workflow`; use `subagent_status`, `subagent_reply`, `subagent_steer`,
+`subagent_stop` and `subagent_resume` for supervision. Check the tools exposed
+through codemode if they are not listed directly. No loader or separate
+delegation skill is needed. Intercom remains for peer sessions. Rex supplies
+visible background tabs, not a second scheduler. There is no periodic manager
+LLM or automatic mutation replay.
 
 Scouts run without a terminal tab by default, including async CI watchers. Async
 completion still wakes the parent. Use `options.machine: "local"` on the launch
@@ -39,9 +44,11 @@ automatic managed-worktree option.
 
 ## Worker tab labels
 
-Generated `subagent-<8 hex digits>` labels become
-`Agent · <project> · <branch> · <run suffix>`. The per-window state stores the
-suffix so branch changes and subsequent label-hook processes keep both the
+For local Rex, the patch keeps the generated `subagent-<8 hex digits>` title
+instead of the upstream task title so the label and mute hooks still recognize
+workers. These labels become `Agent · <project> · <branch> · <run suffix>`.
+The per-window state stores the suffix so branch changes and subsequent
+label-hook processes keep both the
 worker marker and identity. Long labels reserve room for the suffix within the
 128-character limit. Human-renamed labels are left alone. Old three-column
 state preserves the Agent marker but cannot recover an ID already lost.
@@ -120,22 +127,26 @@ separately authorized step.
 
 ## Restoration scope and rollout
 
-The companion pi-subagents branch `feat/rex-worker-restore` adds ownership-checked
-native session reopening for local Rex. Its initial source commit is `2a77bb6a`.
-The default package carries it as `nix/patches/pi-subagents/01-*.patch`; the
-published npm package does **not** include it. `02-*.patch` finds this Pi's Rex
-session from `REX_BLOCK` when Rex does not export `REX_SESSION`. `03-*.patch`
+Upstream 0.91.0 saves local pane transcripts and finds a Rex session from
+`REX_BLOCK` without `REX_SESSION`, replacing the old 02 patch. The default
+package keeps additional ownership checks in `nix/patches/pi-subagents/01-*.patch`.
+Unlike upstream's automatic pane closure on resume, the local Rex path refuses
+to displace a live writer. Only a top-level async worker with a local Rex
+recovery descriptor can use this path. Foreground resume is refused before
+any Rex tab is closed. Retire accepted tabs with the checks above, not
+`subagent_dismiss`.
+
+`03-*.patch`
 hands each prompt to a placed Pi with `rex send --submit`, resends it once if
 the Pi has not accepted it after 15 seconds, and then fails the run with the
 pane's last screen; a child that never accepted any task has its tab closed.
 Before it, a lost keystroke left the worker idle until the run's deadline.
 `04-*.patch` closes a read-only child's tab (no `edit` tool) when its last
-prompt succeeded, unless the tab is focused. The companion branch is
-`mf/rex-tab-lifecycle` in the pi-subagents checkout.
+prompt succeeded, unless the tab is focused.
 
 The patch keeps canonical Pi JSONL history, parent/workspace/contract identity,
 and an exclusive runner-plus-Pi writer lease. It restores into a new background
-tab using the existing resume action only after the old Pi writer is gone. An
+tab using `subagent_resume` only after the old Pi writer is gone. An
 idle retained Pi still counts as a writer. It refuses arbitrary transcripts,
 foreign parents, missing ownership evidence, and changed launch contracts.
 
@@ -147,12 +158,9 @@ hand or delete its lease while managed ownership exists.
 
 ### Adoption checklist — not executed by these source changes
 
-1. Review and explicitly authorize local integration of the source branches.
-   The work-profile repository's locked shared-dotfiles input still needs a
-   separately authorized update; changing this shared source does not update
-   that pin. Preserve other sessions' work and use the integration-lane protocol.
-2. Choose the patched package source through `subagentPackageSpec`, if restoring
-   workers is wanted. Check parent and child load exactly one matching copy.
+1. The work-profile repository still needs a separate update to its locked
+   shared-dotfiles input. Changing this source does not update that pin.
+2. Check that parent and child load exactly one matching patched copy.
 3. Preflight exact configured model IDs against the active registry. During
    development, `github-copilot/gpt-6.1-terra` was unavailable while the explicitly
    chosen `openai/gpt-6.1-terra` launch override was accepted. This is evidence of

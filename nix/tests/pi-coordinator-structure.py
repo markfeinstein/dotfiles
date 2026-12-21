@@ -28,6 +28,14 @@ class CoordinatorStructure(unittest.TestCase):
             self.assertFalse(target.startswith(("http:", "https:", "/")))
             self.assertTrue((SKILL / target).is_file())
 
+    def test_coordinator_uses_current_subagent_tools(self):
+        body = (SKILL / "SKILL.md").read_text()
+        for obsolete in ("Load `pi-subagents`", "subagents_enable", "args.tasks", "subagent({ action:", "subagent_supervisor"):
+            self.assertNotIn(obsolete, body)
+        for name in ("tasks[].label", "subagent_workflow", "subagent_status", "subagent_reply",
+                     "subagent_stop", "subagent_resume"):
+            self.assertIn(name, body)
+
     def test_scenario_shape_not_behavior(self):
         data = json.loads((SKILL / "evals/cases.json").read_text())
         self.assertIn("unexecuted", data["status"])

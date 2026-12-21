@@ -3,6 +3,7 @@
   buildNpmPackage,
   importNpmLock,
   jq,
+  gitMinimal,
   nodejs,
   src,
   rev ? "unknown",
@@ -42,6 +43,17 @@ buildNpmPackage {
     runHook preBuild
     node scripts/build-package.mjs
     runHook postBuild
+  '';
+
+  # Exercise the local patches and the upstream placement behavior they build on.
+  # These tests use fixture panes, not a running Rex server or model provider.
+  nativeCheckInputs = [ gitMinimal ];
+  doCheck = true;
+  checkPhase = ''
+    runHook preCheck
+    node --experimental-strip-types --import ./test/support/isolated-temp-root.mjs --test \
+      test/unit/{async-resume,core-tools,placed-prompt-acceptance,placed-resume,placed-run-owner,rex-pane-host,rex-session-restore}.test.ts
+    runHook postCheck
   '';
 
   # Ship only what `npm ci --omit=dev --omit=optional` would install: the
