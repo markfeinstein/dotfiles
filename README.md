@@ -54,6 +54,11 @@ reading any keys from 1Password. Personal Macs offer keys from
 `Private` first, then `Homelab`. Work Macs offer keys only from `Work`.
 Turn on **Use the SSH Agent** in 1Password’s Developer settings on each Mac.
 
+Nix-managed SSH clients enable agent forwarding for every destination, so SSH
+connections to Rex remote hosts can use the selected agent for Git and SSH.
+Only connect to trusted hosts: forwarded agents let processes on the remote
+host request signatures, but do not expose the private keys.
+
 On personal Macs, SSH and Git use local 1Password unless the Rex terminal has
 an active agent forward. To approve requests on M1 for the `dotfiles` session
 on M5, run this on M1 and leave it running:
