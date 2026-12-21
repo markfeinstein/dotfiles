@@ -10,6 +10,7 @@
   rex-picker,
   yabai,
   pi-subagents,
+  pi-bolt-nix,
   ...
 }:
 let
@@ -47,10 +48,32 @@ let
       rev = pi-subagents.rev or "unknown";
     };
   };
+  piBoltOverlay =
+    final: _prev:
+    let
+      platform = if final.stdenv.hostPlatform.isDarwin then "darwin" else "linux";
+      variant = if final.stdenv.hostPlatform.isx86_64 then "x64-baseline" else "arm64";
+      hashes = {
+        "aarch64-darwin" = "sha256-fI7t4nuZAKqsfEzjlKVxcobVUPqeGF36E8YRlu+OlLY=";
+        "aarch64-linux" = "sha256-2l/8qwCGuIFXy6mzioPv9D6eqyk7+q6NbPq9K6EXc8k=";
+        "x86_64-linux" = "sha256-wCg5kIRK6o8K6W2VqM4HJ613Aq1Wex5cqOZ/5qtTF6A=";
+      };
+    in
+    {
+      # The upstream flake currently prefixes its version twice in the release
+      # URL; keep its derivation and fix only the source URL and hash here.
+      pi-bolt = pi-bolt-nix.packages.${final.stdenv.hostPlatform.system}.default.overrideAttrs (old: {
+        src = final.fetchurl {
+          url = "https://github.com/opensec-git/Pi-Bolt/releases/download/${old.version}/pi-bolt-${platform}-${variant}.tar.gz";
+          hash = hashes.${final.stdenv.hostPlatform.system};
+        };
+      });
+    };
   overlay = lib.composeManyExtensions [
     rexPickerOverlay
     yabaiOverlay
     piSubagentsOverlay
+    piBoltOverlay
     packageOverlay
   ];
   nixpkgsConfig.allowUnfreePredicate =
@@ -60,6 +83,7 @@ let
       "keymapp"
       "claude-code"
       "copilot-language-server"
+      "crush"
       "terraform"
     ];
   pkgsFor =

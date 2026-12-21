@@ -45,6 +45,11 @@
       flake = false;
     };
 
+    pi-bolt-nix = {
+      url = "github:RogerNavelsaker/nixpkg-pi-bolt";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
     yabai = {
       url = "github:markfeinstein/yabai/main";
       inputs.nixpkgs.follows = "nixpkgs";

@@ -169,6 +169,26 @@
         "type": "github"
       }
     },
+    "pi-bolt-nix": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797869620,
+        "narHash": "sha256-ffnIfBf3Z8jcqsBtVQ5KnaIvy4U4nm6pPJXwwQnLCxA=",
+        "owner": "RogerNavelsaker",
+        "repo": "nixpkg-pi-bolt",
+        "rev": "2df5015a825eb85c9f51b86630ba0f132df83294",
+        "type": "github"
+      },
+      "original": {
+        "owner": "RogerNavelsaker",
+        "repo": "nixpkg-pi-bolt",
+        "type": "github"
+      }
+    },
     "pi-subagents": {
       "flake": false,
       "locked": {
@@ -216,6 +236,7 @@
         "nix-homebrew": "nix-homebrew",
         "nixpkgs": "nixpkgs",
         "obsidian-nvim": "obsidian-nvim",
+        "pi-bolt-nix": "pi-bolt-nix",
         "pi-subagents": "pi-subagents",
         "rex-picker": "rex-picker",
         "yabai": "yabai"
