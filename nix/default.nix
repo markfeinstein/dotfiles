@@ -370,6 +370,20 @@ let
                 python ${./tests/rex-label-window.py} ${../.}
                 touch "$out"
               '';
+          pi-hash-edit =
+            pkgs.runCommand "pi-hash-edit-check"
+              {
+                nativeBuildInputs = [
+                  pkgs.coreutils
+                  pkgs.nodejs
+                ];
+              }
+              ''
+                cp ${../agents/extensions/hash-edit.ts} hash-edit.ts
+                cp ${../agents/extensions/hash-edit.test.ts} hash-edit.test.ts
+                node --test hash-edit.test.ts
+                touch "$out"
+              '';
           pi-compaction =
             let
               piPackages = home: home.config.programs.pi-coding-agent.settings.packages;

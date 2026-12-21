@@ -358,6 +358,8 @@ provider for fresh sessions and subagent roles with
 [Claude Bridge preset](docs/pi-claude-bridge.md).
 Both profiles compact with [pi-grounded-compaction](docs/pi-compaction.md):
 OpenAI models on the personal profile, Claude or Gemini on the work profile.
+The optional [hash-edit extension](docs/pi-hash-edit.md) adds stale-safe,
+line-hash-anchored reads and writes without replacing Pi's normal `edit` tool.
 
 ## Install
 

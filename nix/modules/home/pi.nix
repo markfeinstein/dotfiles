@@ -440,6 +440,7 @@ in
         };
         ".pi/agent/extensions/double-escape-interrupt.ts".source =
           agentsRoot + "/extensions/double-escape-interrupt.ts";
+        ".pi/agent/extensions/hash-edit.ts".source = agentsRoot + "/extensions/hash-edit.ts";
         ".pi/agent/extensions/mcp-permissions.ts".source = agentsRoot + "/extensions/mcp-permissions.ts";
         ".pi/agent/extensions/mcp-permissions.json".source = mcpPermissionConfig;
         ".pi/agent/prompts/review-only.md".source = agentsRoot + "/prompts/review-only.md";
