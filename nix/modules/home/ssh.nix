@@ -8,6 +8,22 @@ let
   cfg = config.dotfiles.ssh.onePasswordAgent;
   profileCfg = config.profile.ssh.onePasswordAgent;
   darwinSocket = ''"~/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock"'';
+  useRexAgent = cfg.enable && config.dotfiles.rex.enable && config.profile.name == "personal";
+
+  # Rex sets SSH_AUTH_SOCK even without a forward. Compare the actual sockets
+  # so a local Rex terminal still uses 1Password, not macOS's default agent.
+  rexAgentForwarded = pkgs.writeShellScript "rex-agent-forwarded" ''
+    [[ -n "''${REX_BLOCK:-}" && -S "''${SSH_AUTH_SOCK:-}" ]] || exit 1
+    rex=${lib.escapeShellArg config.dotfiles.rex.bundledCliPath}
+    forwards=$("$rex" --autostart=false --timeout 1s forward ls -s "$REX_BLOCK" --json 2>/dev/null) || exit 1
+    while IFS= read -r -d "" listener; do
+      [[ "$SSH_AUTH_SOCK" -ef "$listener" ]] && exit 0
+    done < <(${lib.getExe pkgs.jq} --raw-output0 '
+      .forwards[]? | select(.state == "active" and .direction == "remote") | .listen
+    ' <<< "$forwards")
+    exit 1
+  '';
+
   agentConfig = (pkgs.formats.toml { }).generate "1password-ssh-agent.toml" {
     "ssh-keys" = map (selector: lib.filterAttrs (_: value: value != null) selector) profileCfg.keys;
   };
@@ -36,6 +52,12 @@ in
       enableDefaultConfig = false;
       # Let machine-local includes contribute keys before 1Password's bookmarks.
       includes = lib.mkIf cfg.enable (lib.mkAfter [ "~/.ssh/1Password/config" ]);
+
+      # OpenSSH keeps the first IdentityAgent it reads. Host * is the fallback.
+      settings.rex-agent = lib.mkIf useRexAgent {
+        header = ''Match exec "${rexAgentForwarded}"'';
+        IdentityAgent = "SSH_AUTH_SOCK";
+      };
 
       settings."*" = {
         ForwardAgent = false;

@@ -54,6 +54,18 @@ reading any keys from 1Password. Personal Macs offer keys from
 `Private` first, then `Homelab`. Work Macs offer keys only from `Work`.
 Turn on **Use the SSH Agent** in 1Password’s Developer settings on each Mac.
 
+On personal Macs, SSH and Git use local 1Password unless the Rex terminal has
+an active agent forward. To approve requests on M1 for the `dotfiles` session
+on M5, run this on M1 and leave it running:
+
+```sh
+rex -S M5 forward ssh-agent --session dotfiles --agent "$HOME/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock"
+```
+
+Only forward to trusted hosts: anyone running as your M5 user can request
+signatures while the forward is active. Stop it with Ctrl-C to use M5’s local
+1Password agent again.
+
 To replace the profile defaults on a host, select an item, vault, account, or
 any combination of them:
 
