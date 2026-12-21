@@ -67,6 +67,11 @@ let
           url = "https://github.com/opensec-git/Pi-Bolt/releases/download/${old.version}/pi-bolt-${platform}-${variant}.tar.gz";
           hash = hashes.${final.stdenv.hostPlatform.system};
         };
+        # On macOS, the small `pi` launcher starts the adjacent native
+        # `pi-bin`; the upstream Nix package installs only the launcher.
+        postInstall = (old.postInstall or "") + ''
+          install -m755 pi-bin "$out/libexec/pi-bin"
+        '';
       });
     };
   overlay = lib.composeManyExtensions [
