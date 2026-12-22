@@ -299,7 +299,8 @@ let
 
   yabaiNativeConfig = {
     version = 3;
-    config = {
+    # Omit unset options so older signed builds never see unsupported keys.
+    config = lib.filterAttrs (_: value: value != null) {
       layout = "bsp";
       single_window_width_ratio = 0.96;
       single_window_min_width = 1200;
@@ -322,6 +323,7 @@ let
       menubar_space_filter = "occupied";
 
       window_animation_duration = 0.0;
+      inactive_window_dim = config.dotfiles.yabai.inactiveWindowDim;
 
       # Native active-window outline.
       active_window_highlight = true;
@@ -425,6 +427,16 @@ in
         Follow the pinned signed nightly (or release before the first nightly).
         With "local", rebuild compiles the committed main branch from
         ~/dev/yabai/main instead, without changing the locked Yabai input.
+      '';
+    };
+
+    inactiveWindowDim = lib.mkOption {
+      type = lib.types.nullOr (lib.types.numbers.between 0 1);
+      default = null;
+      example = 0.4;
+      description = ''
+        Darken inactive tiled windows from 0 (off) to 1 (solid black).
+        Leave unset to omit the setting on Yabai builds without dimming support.
       '';
     };
 

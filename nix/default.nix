@@ -219,6 +219,7 @@ let
         { config, ... }:
         {
           dotfiles.yabai.installSource = "local";
+          dotfiles.yabai.inactiveWindowDim = 0.4;
           home-manager.users.${config.system.primaryUser} =
             { config, ... }:
             {
@@ -738,7 +739,10 @@ let
                 let
                   mac = darwinConfigurations.m5.extendModules {
                     modules = [
-                      { _module.args.yabaiInput = lib.mkForce (yabai // { inherit sourceInfo; }); }
+                      {
+                        _module.args.yabaiInput = lib.mkForce (yabai // { inherit sourceInfo; });
+                        dotfiles.yabai.inactiveWindowDim = lib.mkForce 0.25;
+                      }
                     ];
                   };
                 in
@@ -750,6 +754,9 @@ let
             assert !(builtins.tryEval archive.install.source).success;
             assert checkout.install.source == "head";
             assert checkout.finalPackage == head;
+            assert checkout.settings.config.inactive_window_dim == 0.25;
+            assert
+              !((builtins.fromJSON personalConfig.dotfiles.yabai.nativeConfigJson).config ? inactive_window_dim);
             assert checkout.install.localSigning.teamIdentifier == "GYXXG6S7KM";
             assert lib.hasSuffix "/Applications/Home Manager Apps/Yabai.app/Contents/MacOS/yabai"
               checkout.service.finalExecutable;
