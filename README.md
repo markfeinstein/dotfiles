@@ -257,7 +257,11 @@ All Darwin configurations enable the fixed Space 1-9 Yabai assignments. The
 native configuration is intentionally strict, so provision nine ordinary macOS
 Spaces before activating any managed Mac.
 
-Personal and work Macs use the signed nightly pinned by the Yabai input,
+The m5 host uses `dotfiles.yabai.installSource = "head";` to build Yabai from
+the GitHub `main` revision pinned in `flake.lock`. Run `nix flake update yabai`
+to advance that pin. Local commits in `~/dev/yabai/main` do not affect this build.
+
+By default, personal and work Macs use the signed nightly pinned by the Yabai input,
 or the signed release before the first nightly. Neither profile requires a
 local Yabai checkout. To stay on signed releases, set
 `dotfiles.yabai.installSource = "release";` in your Darwin configuration.

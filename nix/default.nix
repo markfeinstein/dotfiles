@@ -218,7 +218,7 @@ let
       (
         { config, ... }:
         {
-          dotfiles.yabai.installSource = "local";
+          dotfiles.yabai.installSource = "head";
           dotfiles.yabai.inactiveWindowDim = 0.4;
           dotfiles.yabai.focusFollowsMouse = "autofocus";
           home-manager.users.${config.system.primaryUser} =
@@ -734,7 +734,9 @@ let
             '';
           yabai-local-source =
             let
-              # Exercise both input shapes without requiring a checkout on CI hosts.
+              m5 = darwinConfigurations.m5.config;
+              github = m5.home-manager.users.${m5.system.primaryUser}.programs.yabai;
+              # Keep the opt-in local source restricted to Git checkouts.
               select =
                 sourceInfo:
                 let
@@ -742,7 +744,7 @@ let
                     modules = [
                       {
                         _module.args.yabaiInput = lib.mkForce (yabai // { inherit sourceInfo; });
-                        dotfiles.yabai.inactiveWindowDim = lib.mkForce 0.25;
+                        dotfiles.yabai.installSource = lib.mkForce "local";
                       }
                     ];
                   };
@@ -752,15 +754,19 @@ let
               checkout = select (yabai.sourceInfo // { revCount = 1; });
               head = yabai.packages.aarch64-darwin.head;
             in
+            assert m5.dotfiles.yabai.installSource == "head";
+            assert github.install.source == "head";
+            assert github.finalPackage == head;
+            assert github.settings.config.inactive_window_dim == 0.4;
+            assert github.settings.config.focus_follows_mouse == "autofocus";
             assert !(builtins.tryEval archive.install.source).success;
             assert checkout.install.source == "head";
             assert checkout.finalPackage == head;
-            assert checkout.settings.config.inactive_window_dim == 0.25;
             assert
               !((builtins.fromJSON personalConfig.dotfiles.yabai.nativeConfigJson).config ? inactive_window_dim);
-            assert checkout.install.localSigning.teamIdentifier == "GYXXG6S7KM";
+            assert github.install.localSigning.teamIdentifier == "GYXXG6S7KM";
             assert lib.hasSuffix "/Applications/Home Manager Apps/Yabai.app/Contents/MacOS/yabai"
-              checkout.service.finalExecutable;
+              github.service.finalExecutable;
             personalPkgs.runCommand "yabai-local-source-check" { } "touch $out";
           yabai-signed-app = personalPkgs.runCommand "yabai-signed-app-check" { } ''
             app=${personalYabaiPackage}/Applications/Yabai.app

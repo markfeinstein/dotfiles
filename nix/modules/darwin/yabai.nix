@@ -420,11 +420,13 @@ in
       type = lib.types.enum [
         "nightly"
         "release"
+        "head"
         "local"
       ];
       default = if nightlyAvailable then "nightly" else "release";
       description = ''
         Follow the pinned signed nightly (or release before the first nightly).
+        With "head", build from the GitHub main revision pinned in flake.lock.
         With "local", rebuild compiles the committed main branch from
         ~/dev/yabai/main instead, without changing the locked Yabai input.
       '';
