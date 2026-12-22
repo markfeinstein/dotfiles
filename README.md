@@ -54,14 +54,13 @@ reading any keys from 1Password. Personal Macs offer keys from
 `Private` first, then `Homelab`. Work Macs offer keys only from `Work`.
 Turn on **Use the SSH Agent** in 1Password’s Developer settings on each Mac.
 
-Nix-managed SSH clients enable agent forwarding except when the enrolled
-GitHub key below applies. SSH connections to Rex remote hosts can use the
-selected agent for Git and SSH. Only forward to trusted hosts: remote processes
-can request signatures from a forwarded agent, but cannot read the private keys.
+Nix-managed SSH clients enable agent forwarding. Only forward to trusted
+hosts: remote processes can request signatures from a forwarded agent, but
+cannot read the private keys.
 
-On personal Macs, SSH and Git use local 1Password unless the Rex terminal has
-an active agent forward or the GitHub key below applies. To approve requests
-on M1 for the `dotfiles` session on M5, run this on M1 and leave it running:
+On personal Macs, SSH uses local 1Password unless the Rex terminal has an
+active agent forward. To approve SSH requests on M1 for the `dotfiles` session
+on M5, run this on M1 and leave it running:
 
 ```sh
 rex -S M5 forward ssh-agent --session dotfiles --agent "$HOME/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock"
@@ -71,26 +70,16 @@ Only forward to trusted hosts: anyone running as your M5 user can request
 signatures while the forward is active. Stop it with Ctrl-C to use M5’s local
 1Password agent again.
 
-On a personal Mac, the first interactive Home Manager activation without
-`~/.ssh/id_ed25519_github` offers to enroll this Mac with GitHub. Approve it
-only in a trusted terminal. Sign in to `gh` as `markfeinstein` first. If needed,
-grant key management with `gh auth refresh -h github.com -s admin:public_key`.
-Choose a nonempty passphrase and repeat it when prompted for the login
-Keychain. Only the public key goes to GitHub, titled `github-<hostname>`.
-A temporary local agent handles Keychain enrollment, never a forwarded one.
-
-On personal Macs, `ssh -T github.com` defaults to GitHub's `git` user. The
-same activation that enrolls a key selects a complete `~/.ssh/config` that
-uses it and the login Keychain. If the key is absent, activation selects the
-existing agent fallback instead. Rebuild after adding, moving, or removing
-the key. HTTPS remotes are unchanged. To rotate, revoke
-the old public key, move both files aside, rebuild, and verify
-`ssh -T github.com` before removing the old files. If registration was
-interrupted, inspect `gh ssh-key list` and `~/.ssh/id_ed25519_github.enrolling/`
-before retrying.
-If registered, move its `key.pub` and `key` to the corresponding unused final
-paths; otherwise move the directory aside. A failed upload is never replayed
-automatically. If Keychain enrollment failed, enter the passphrase at first use.
+The personal profile uses HTTPS for GitHub. Git rewrites existing GitHub
+remotes in `git@github.com:…` or `ssh://git@github.com/…` form at use time,
+so you don't have to edit each repository. Home Manager installs `gh` as the
+Git credential helper. If there isn't already a GitHub CLI login on the host,
+run `gh auth login --hostname github.com --git-protocol https --web` once.
+If an existing login still reports `ssh` from
+`gh config get git_protocol --host github.com`, update that saved preference
+with `gh config set git_protocol https --host github.com`; Git's URL rewrite
+works either way. Activation doesn't enroll, remove, or revoke any SSH keys.
+Work profiles and SSH to other hosts are unchanged.
 
 To replace the profile defaults on a host, select an item, vault, account, or
 any combination of them:

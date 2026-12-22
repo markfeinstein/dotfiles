@@ -292,27 +292,11 @@ let
         {
           home-personal = homeConfigurations."${system}-personal".activationPackage;
           home-work = homeConfigurations."${system}-work".activationPackage;
-          github-ssh =
-            let
-              personal = homeConfigurations."${system}-personal".config;
-              work = homeConfigurations."${system}-work".config;
-              enabled = home: home.home.activation ? githubSSH;
-              sshConfig = import ./lib/github-ssh-config.nix {
-                inherit lib pkgs;
-                config = personal;
-              };
-            in
-            assert (enabled personal) == pkgs.stdenv.hostPlatform.isDarwin;
-            assert !(enabled work);
-            pkgs.runCommand "github-ssh-check" { } ''
-              ${pkgs.stdenv.shell} ${./tests/github-ssh.sh} ${./lib/github-ssh.sh}
-              ${lib.optionalString pkgs.stdenv.hostPlatform.isDarwin ''
-                test "$(readlink ${personal.home.file.".ssh/config".source})" = ${lib.escapeShellArg sshConfig.path}
-                # Exercise Apple's UseKeychain option with the client these Macs run.
-                ${pkgs.stdenv.shell} ${./tests/github-ssh-config.sh} /usr/bin/ssh ${sshConfig.install}
-              ''}
-              touch "$out"
-            '';
+          github-https = import ./tests/github-https.nix {
+            personal = homeConfigurations."${system}-personal".config;
+            work = homeConfigurations."${system}-work".config;
+            inherit lib pkgs;
+          };
           opencode-v2 = import ./tests/opencode-v2.nix {
             personal = homeConfigurations."${system}-personal";
             work = homeConfigurations."${system}-work";

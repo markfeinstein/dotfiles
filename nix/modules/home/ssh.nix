@@ -9,16 +9,9 @@ let
   profileCfg = config.profile.ssh.onePasswordAgent;
   darwinSocket = ''"~/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock"'';
   useRexAgent = cfg.enable && config.dotfiles.rex.enable && config.profile.name == "personal";
-  sshHosts = import ../../lib/github-ssh-config.nix { inherit config lib pkgs; };
-  personalMac = pkgs.stdenv.hostPlatform.isDarwin && config.profile.name == "personal";
-  enroll = pkgs.writeShellApplication {
-    name = "enroll-github-ssh";
-    runtimeInputs = [
-      pkgs.coreutils
-      config.programs.gh.package
-    ];
-    text = builtins.readFile ../../lib/github-ssh.sh;
-  };
+  # Include paths may contain spaces (for example, a local config under a
+  # custom XDG directory). Quote for OpenSSH, not for the shell.
+  quote = value: ''"${lib.replaceStrings [ "\\" "\"" ] [ "\\\\" "\\\"" ] value}"'';
 
   # Rex sets SSH_AUTH_SOCK even without a forward. Compare the actual sockets
   # so a local Rex terminal still uses 1Password, not macOS's default agent.
@@ -42,7 +35,7 @@ in
   options.dotfiles.ssh.localIncludes = lib.mkOption {
     type = lib.types.listOf lib.types.str;
     default = [ ];
-    description = "Host-local SSH config files consulted before 1Password, except for enrolled GitHub connections";
+    description = "Host-local SSH config files consulted before the default 1Password agent";
   };
 
   options.dotfiles.ssh.onePasswordAgent.enable = lib.mkOption {
@@ -63,25 +56,11 @@ in
       source = agentConfig;
     };
 
-    # Home Manager still owns ~/.ssh/config. Its target is the complete config
-    # selected for this Mac after optional enrollment, not a host include.
-    home.file.".ssh/config".source = lib.mkIf personalMac (
-      lib.mkForce (config.lib.file.mkOutOfStoreSymlink sshHosts.path)
-    );
-    home.activation.githubSSH = lib.mkIf personalMac (
-      lib.hm.dag.entryBetween [ "linkGeneration" ] [ "writeBoundary" "migrateGhAccounts" ] ''
-        if [[ -t 0 ]]; then
-          run ${sshHosts.install} ${lib.escapeShellArg sshHosts.path} ${lib.getExe enroll}
-        else
-          run ${sshHosts.install} ${lib.escapeShellArg sshHosts.path}
-        fi
-      ''
-    );
-
     programs.ssh = {
       enable = true;
       enableDefaultConfig = false;
-      includes = lib.mkIf (!personalMac) sshHosts.includes;
+      includes =
+        map quote config.dotfiles.ssh.localIncludes ++ lib.optional cfg.enable "~/.ssh/1Password/config";
 
       # OpenSSH keeps the first IdentityAgent it reads. Host * is the fallback.
       settings.rex-agent = lib.mkIf useRexAgent {
