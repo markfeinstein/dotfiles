@@ -85,7 +85,7 @@ in
       }
     ];
 
-    programs.ssh.includes = [ cfg.localSshConfigPath ];
+    dotfiles.ssh.localIncludes = [ cfg.localSshConfigPath ];
 
     home = {
       packages = [

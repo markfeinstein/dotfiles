@@ -255,7 +255,7 @@ in
             export BROWSER=rex-open
           fi
         '';
-        programs.ssh.includes = [ "${config.xdg.configHome}/rex/ssh_config" ];
+        dotfiles.ssh.localIncludes = lib.mkBefore [ "${config.xdg.configHome}/rex/ssh_config" ];
 
         targets.darwin.defaults."com.superlogical.rex" = {
           "Workspace.newSessionDirectory" = "${config.home.homeDirectory}/dev";

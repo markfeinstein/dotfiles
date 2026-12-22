@@ -9,6 +9,26 @@ let
   profileCfg = config.profile.ssh.onePasswordAgent;
   darwinSocket = ''"~/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock"'';
   useRexAgent = cfg.enable && config.dotfiles.rex.enable && config.profile.name == "personal";
+  localIncludes = config.dotfiles.ssh.localIncludes;
+  bookmarks = lib.optional cfg.enable "~/.ssh/1Password/config";
+  managedIncludes = localIncludes ++ bookmarks;
+  includeLine = lib.concatMapStringsSep " " (
+    path: ''"${lib.replaceStrings [ "\\" "\"" ] [ "\\\\" "\\\"" ] path}"''
+  ) managedIncludes;
+
+  personalMac = pkgs.stdenv.hostPlatform.isDarwin && config.profile.name == "personal";
+  githubKey = pkgs.writeShellScript "github-key-present" ''
+    key=$HOME/.ssh/id_ed25519_github
+    [[ -f $key && -s $key && ! -L $key ]]
+  '';
+  enroll = pkgs.writeShellApplication {
+    name = "enroll-github-ssh";
+    runtimeInputs = [
+      pkgs.coreutils
+      config.programs.gh.package
+    ];
+    text = builtins.readFile ../../lib/github-ssh.sh;
+  };
 
   # Rex sets SSH_AUTH_SOCK even without a forward. Compare the actual sockets
   # so a local Rex terminal still uses 1Password, not macOS's default agent.
@@ -29,6 +49,12 @@ let
   };
 in
 {
+  options.dotfiles.ssh.localIncludes = lib.mkOption {
+    type = lib.types.listOf lib.types.str;
+    default = [ ];
+    description = "Host-local SSH config files consulted before 1Password, except for enrolled GitHub connections";
+  };
+
   options.dotfiles.ssh.onePasswordAgent.enable = lib.mkOption {
     type = lib.types.bool;
     default = profileCfg.enable;
@@ -47,11 +73,48 @@ in
       source = agentConfig;
     };
 
+    # Only interactive activations can enroll. Leave the agent fallback in place
+    # if enrollment is declined or offline; never fail the system switch for it.
+    home.activation.githubSSH = lib.mkIf personalMac (
+      lib.hm.dag.entryAfter [ "linkGeneration" ] ''
+        if [[ ! -e "$HOME/.ssh/id_ed25519_github" && -t 0 ]]; then
+          run ${lib.getExe enroll} || echo "GitHub SSH enrollment incomplete; check ~/.ssh before retrying." >&2
+        fi
+      ''
+    );
+
     programs.ssh = {
       enable = true;
       enableDefaultConfig = false;
-      # Let machine-local includes contribute keys before 1Password's bookmarks.
-      includes = lib.mkIf cfg.enable (lib.mkAfter [ "~/.ssh/1Password/config" ]);
+      # IdentityFile is additive and agent settings are first wins. Skip all
+      # managed includes for enrolled GitHub only; retain their order elsewhere.
+      includes = lib.mkIf (!personalMac) managedIncludes;
+      settings.includes-other = lib.mkIf (personalMac && managedIncludes != [ ]) (
+        lib.hm.dag.entryBefore [ "rex-agent" ] {
+          header = "Match host *,!github.com";
+          Include = includeLine;
+        }
+      );
+      settings.includes-github = lib.mkIf (personalMac && managedIncludes != [ ]) (
+        lib.hm.dag.entryBefore [ "rex-agent" ] {
+          header = ''Match host github.com !exec "${githubKey}"'';
+          Include = includeLine;
+        }
+      );
+
+      # Non-Apple SSH clients must still be able to parse the same config.
+      extraOptionOverrides.IgnoreUnknown = lib.mkIf personalMac "UseKeychain";
+      settings.github-key = lib.mkIf personalMac (
+        lib.hm.dag.entryBefore [ "rex-agent" ] {
+          header = ''Match host github.com exec "${githubKey}"'';
+          User = "git";
+          IdentityAgent = "none";
+          ForwardAgent = false;
+          IdentitiesOnly = true;
+          IdentityFile = "~/.ssh/id_ed25519_github";
+          UseKeychain = true;
+        }
+      );
 
       # OpenSSH keeps the first IdentityAgent it reads. Host * is the fallback.
       settings.rex-agent = lib.mkIf useRexAgent {

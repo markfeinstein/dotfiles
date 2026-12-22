@@ -292,6 +292,23 @@ let
         {
           home-personal = homeConfigurations."${system}-personal".activationPackage;
           home-work = homeConfigurations."${system}-work".activationPackage;
+          github-ssh =
+            let
+              personal = homeConfigurations."${system}-personal".config;
+              work = homeConfigurations."${system}-work".config;
+              enabled = home: home.home.activation ? githubSSH;
+            in
+            assert (enabled personal) == pkgs.stdenv.hostPlatform.isDarwin;
+            assert !(enabled work);
+            assert !(work.programs.ssh.settings ? github-key);
+            pkgs.runCommand "github-ssh-check" { } ''
+              ${pkgs.stdenv.shell} ${./tests/github-ssh.sh} ${./lib/github-ssh.sh}
+              ${lib.optionalString pkgs.stdenv.hostPlatform.isDarwin ''
+                ${pkgs.stdenv.shell} ${./tests/github-ssh-config.sh} \
+                  ${personal.home.file.".ssh/config".source} ${pkgs.openssh}/bin/ssh
+              ''}
+              touch "$out"
+            '';
           opencode-v2 = import ./tests/opencode-v2.nix {
             personal = homeConfigurations."${system}-personal";
             work = homeConfigurations."${system}-work";
