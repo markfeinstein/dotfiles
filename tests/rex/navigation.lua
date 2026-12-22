@@ -44,13 +44,12 @@ rex = {
     end,
   },
   exec = function(argv)
-    assert(table.concat(argv, " ") == "test-yabai -m window --focus-robust east")
+    assert(table.concat(argv, " ") == "yabai -m window --focus-robust east")
     calls[#calls + 1] = "window manager"
   end,
 }
 
 dofile("rex/modules/navigation.lua")({
-  yabai = "test-yabai",
   terminal_creator = "com.superlogical.terminal",
   terminal_owns_navigation = function() return owns_key end,
   active_block_id = function(view) return view.focused_block_id end,
@@ -76,6 +75,9 @@ assert(table.concat(calls, ",") == "native Rex focus,geometry fallback")
 
 reset("tile", nil, "float")
 assert(pane_action() and table.concat(calls, ",") == "native Rex focus")
+
+reset("tile", "minimized")
+assert(bound_action(ctx) and table.concat(calls, ",") == "native Rex focus,window manager")
 
 reset("tile", "minimized")
 assert(pane_action() and table.concat(calls, ",") == "native Rex focus,window manager")

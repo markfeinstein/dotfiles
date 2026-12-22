@@ -2,7 +2,6 @@
 -- Rex Beta 0.1.0 configuration: bindings and focused workflow actions,
 -- with no remote hosts.
 
-local yabai = "/Applications/Yabai.app/Contents/MacOS/yabai"
 -- Helpers run on the server that owns the session, which may be another host
 -- with a different home directory. Name them bare so that host's login PATH
 -- resolves them; Home Manager installs them in the user profile.
@@ -139,7 +138,6 @@ local function active_block_id(view)
 end
 
 load_module("navigation")({
-  yabai = yabai,
   terminal_creator = terminal_creator,
   terminal_owns_navigation = terminal_owns_navigation,
   active_block_id = active_block_id,
