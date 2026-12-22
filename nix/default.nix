@@ -215,7 +215,24 @@ let
     personal = mkDarwin [ darwinPersonal ];
     m5 = mkDarwin [
       darwinPersonal
-      { dotfiles.yabai.installSource = "local"; }
+      (
+        { config, ... }:
+        {
+          dotfiles.yabai.installSource = "local";
+          home-manager.users.${config.system.primaryUser} =
+            { config, ... }:
+            {
+              programs.yabai = {
+                install.localSigning = {
+                  bundleIdentifier = "com.markfeinstein.yabai.local-development";
+                  identity = "Developer ID Application: FeinSoftware (GYXXG6S7KM)";
+                  teamIdentifier = "GYXXG6S7KM";
+                };
+                service.executable = "${config.home.homeDirectory}/Applications/Home Manager Apps/Yabai.app/Contents/MacOS/yabai";
+              };
+            };
+        }
+      )
     ];
     work = mkDarwin [ darwinWork ];
   };
@@ -732,7 +749,10 @@ let
             in
             assert !(builtins.tryEval archive.install.source).success;
             assert checkout.install.source == "head";
-            assert checkout.service.finalExecutable == "${head}/${head.executable}";
+            assert checkout.finalPackage == head;
+            assert checkout.install.localSigning.teamIdentifier == "GYXXG6S7KM";
+            assert lib.hasSuffix "/Applications/Home Manager Apps/Yabai.app/Contents/MacOS/yabai"
+              checkout.service.finalExecutable;
             personalPkgs.runCommand "yabai-local-source-check" { } "touch $out";
           yabai-signed-app = personalPkgs.runCommand "yabai-signed-app-check" { } ''
             app=${personalYabaiPackage}/Applications/Yabai.app
