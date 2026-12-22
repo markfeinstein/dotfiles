@@ -77,10 +77,20 @@ in
     programs.ssh = {
       enable = true;
       enableDefaultConfig = false;
-      # Activation installs one host fragment. In the enrolled variant, other
-      # includes are excluded for GitHub because IdentityFile is additive.
-      includes = if personalMac then [ sshHosts.include ] else sshHosts.includes;
+      includes = lib.mkIf (!personalMac) sshHosts.includes;
       extraOptionOverrides.IgnoreUnknown = lib.mkIf personalMac "UseKeychain";
+
+      # The login name is the same with a local key or an agent. Set it before
+      # reading agent bookmarks, which can match both the host and user.
+      settings."github.com" = lib.mkIf personalMac (
+        lib.hm.dag.entryBefore [ "dotfiles-hosts" ] { User = "git"; }
+      );
+      settings.dotfiles-hosts = lib.mkIf personalMac (
+        lib.hm.dag.entryBefore [ "rex-agent" "*" ] {
+          header = "Host *";
+          Include = sshHosts.include;
+        }
+      );
 
       # OpenSSH keeps the first IdentityAgent it reads. Host * is the fallback.
       settings.rex-agent = lib.mkIf useRexAgent {

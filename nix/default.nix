@@ -303,7 +303,7 @@ let
                   inherit lib pkgs;
                   config = home;
                 };
-              includesSelector = home: lib.elem (sshHosts home).include home.programs.ssh.includes;
+              includesSelector = home: home.programs.ssh.settings ? dotfiles-hosts;
             in
             assert (enabled personal) == pkgs.stdenv.hostPlatform.isDarwin;
             assert (includesSelector personal) == (enabled personal);

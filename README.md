@@ -79,14 +79,15 @@ Choose a nonempty passphrase and repeat it when prompted for the login
 Keychain. Only the public key goes to GitHub, titled `github-<hostname>`.
 A temporary local agent handles Keychain enrollment, never a forwarded one.
 
-After the enrollment prompt, Home Manager selects the GitHub SSH config for
-this Mac. If the private key exists, Apple SSH uses it and the login Keychain
-instead of the agent. Otherwise it keeps the existing agent fallback. SSH does
-not check for the key on every connection; rebuild after adding, moving, or
-removing it. HTTPS remotes are unchanged. To rotate, revoke the old public key,
-move both files aside, rebuild, and verify `ssh -T git@github.com` before
-removing the old files. If registration was interrupted, inspect `gh ssh-key list`
-and `~/.ssh/id_ed25519_github.enrolling/` before retrying.
+On personal Macs, `ssh -T github.com` defaults to GitHub's `git` user. Home
+Manager writes the selected identity policy to `~/.ssh/dotfiles-hosts.conf`.
+If the private key exists at activation, Apple SSH uses it and the login
+Keychain; otherwise it keeps the existing agent fallback. Rebuild after adding,
+moving, or removing the key. HTTPS remotes are unchanged. To rotate, revoke
+the old public key, move both files aside, rebuild, and verify
+`ssh -T github.com` before removing the old files. If registration was
+interrupted, inspect `gh ssh-key list` and `~/.ssh/id_ed25519_github.enrolling/`
+before retrying.
 If registered, move its `key.pub` and `key` to the corresponding unused final
 paths; otherwise move the directory aside. A failed upload is never replayed
 automatically. If Keychain enrollment failed, enter the passphrase at first use.
