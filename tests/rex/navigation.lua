@@ -44,12 +44,15 @@ rex = {
     end,
   },
   exec = function(argv)
-    assert(table.concat(argv, " ") == "yabai -m window --focus-robust east")
+    -- Registered actions run without the interactive shell's PATH.
+    local expected = arg[1] or "@yabai@"
+    assert(argv[1] == expected, "unexpected yabai executable: " .. tostring(argv[1]))
+    assert(table.concat(argv, " ", 2) == "-m window --focus-robust east")
     calls[#calls + 1] = "window manager"
   end,
 }
 
-dofile("rex/modules/navigation.lua")({
+dofile(arg[2] or "rex/modules/navigation.lua")({
   terminal_creator = "com.superlogical.terminal",
   terminal_owns_navigation = function() return owns_key end,
   active_block_id = function(view) return view.focused_block_id end,

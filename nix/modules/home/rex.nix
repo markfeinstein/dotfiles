@@ -82,6 +82,8 @@ let
       ''
         cp -R ${../../../rex} "$out"
         chmod -R u+w "$out"
+        substituteInPlace "$out/modules/navigation.lua" \
+          --replace-fail '@yabai@' "${config.home.profileDirectory}/bin/yabai"
         substituteInPlace "$out/init.lua" \
           --replace-fail '@rex_capture@' "$rexCapture" \
           --replace-fail '@scrollback_editor@' "$scrollbackEditor" \

@@ -160,8 +160,8 @@ local function focus_from_pane(ctx, direction)
     return true
   end
 
-  -- Home Manager exposes the CLI on PATH, not necessarily in /Applications.
-  rex.exec({ "yabai", "-m", "window", "--focus-robust", native_direction[direction] }, {
+  -- The Rex server can run without the user profile on PATH.
+  rex.exec({ "@yabai@", "-m", "window", "--focus-robust", native_direction[direction] }, {
     timeout = 2,
     stdout = false,
     stderr = false,
