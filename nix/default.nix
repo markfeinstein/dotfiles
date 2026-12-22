@@ -219,7 +219,7 @@ let
         { config, ... }:
         {
           dotfiles.yabai.installSource = "head";
-          dotfiles.yabai.inactiveWindowDim = 0.4;
+          dotfiles.yabai.inactiveWindowDim = 0.5;
           dotfiles.yabai.inactiveWindowOpacity = 0.8;
           dotfiles.yabai.focusFollowsMouse = "autofocus";
           home-manager.users.${config.system.primaryUser} =
@@ -758,7 +758,7 @@ let
             assert m5.dotfiles.yabai.installSource == "head";
             assert github.install.source == "head";
             assert github.finalPackage == head;
-            assert github.settings.config.inactive_window_dim == 0.4;
+            assert github.settings.config.inactive_window_dim == 0.5;
             assert m5.dotfiles.yabai.inactiveWindowOpacity == 0.8;
             assert github.settings.config.focus_follows_mouse == "autofocus";
             assert !(builtins.tryEval archive.install.source).success;
