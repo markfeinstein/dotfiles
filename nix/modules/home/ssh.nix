@@ -63,14 +63,18 @@ in
       source = agentConfig;
     };
 
-    # Only interactive activations can enroll. Leave the agent fallback in place
-    # if enrollment is declined or offline; never fail the system switch for it.
+    # Home Manager still owns ~/.ssh/config. Its target is the complete config
+    # selected for this Mac after optional enrollment, not a host include.
+    home.file.".ssh/config".source = lib.mkIf personalMac (
+      lib.mkForce (config.lib.file.mkOutOfStoreSymlink sshHosts.path)
+    );
     home.activation.githubSSH = lib.mkIf personalMac (
-      lib.hm.dag.entryAfter [ "linkGeneration" ] ''
-        if [[ ! -e "$HOME/.ssh/id_ed25519_github" && -t 0 ]]; then
-          run ${lib.getExe enroll} || echo "GitHub SSH enrollment incomplete; check ~/.ssh before retrying." >&2
+      lib.hm.dag.entryBetween [ "linkGeneration" ] [ "writeBoundary" "migrateGhAccounts" ] ''
+        if [[ -t 0 ]]; then
+          run ${sshHosts.install} ${lib.escapeShellArg sshHosts.path} ${lib.getExe enroll}
+        else
+          run ${sshHosts.install} ${lib.escapeShellArg sshHosts.path}
         fi
-        run ${sshHosts.install} ${lib.escapeShellArg sshHosts.path}
       ''
     );
 
@@ -78,19 +82,6 @@ in
       enable = true;
       enableDefaultConfig = false;
       includes = lib.mkIf (!personalMac) sshHosts.includes;
-      extraOptionOverrides.IgnoreUnknown = lib.mkIf personalMac "UseKeychain";
-
-      # The login name is the same with a local key or an agent. Set it before
-      # reading agent bookmarks, which can match both the host and user.
-      settings."github.com" = lib.mkIf personalMac (
-        lib.hm.dag.entryBefore [ "dotfiles-hosts" ] { User = "git"; }
-      );
-      settings.dotfiles-hosts = lib.mkIf personalMac (
-        lib.hm.dag.entryBefore [ "rex-agent" "*" ] {
-          header = "Host *";
-          Include = sshHosts.include;
-        }
-      );
 
       # OpenSSH keeps the first IdentityAgent it reads. Host * is the fallback.
       settings.rex-agent = lib.mkIf useRexAgent {

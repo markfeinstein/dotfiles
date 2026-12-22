@@ -297,23 +297,18 @@ let
               personal = homeConfigurations."${system}-personal".config;
               work = homeConfigurations."${system}-work".config;
               enabled = home: home.home.activation ? githubSSH;
-              sshHosts =
-                home:
-                import ./lib/github-ssh-config.nix {
-                  inherit lib pkgs;
-                  config = home;
-                };
-              includesSelector = home: home.programs.ssh.settings ? dotfiles-hosts;
+              sshConfig = import ./lib/github-ssh-config.nix {
+                inherit lib pkgs;
+                config = personal;
+              };
             in
             assert (enabled personal) == pkgs.stdenv.hostPlatform.isDarwin;
-            assert (includesSelector personal) == (enabled personal);
             assert !(enabled work);
-            assert !(includesSelector work);
             pkgs.runCommand "github-ssh-check" { } ''
               ${pkgs.stdenv.shell} ${./tests/github-ssh.sh} ${./lib/github-ssh.sh}
               ${lib.optionalString pkgs.stdenv.hostPlatform.isDarwin ''
-                ${pkgs.stdenv.shell} ${./tests/github-ssh-config.sh} \
-                  ${personal.home.file.".ssh/config".source} ${pkgs.openssh}/bin/ssh ${(sshHosts personal).install}
+                test "$(readlink ${personal.home.file.".ssh/config".source})" = ${lib.escapeShellArg sshConfig.path}
+                ${pkgs.stdenv.shell} ${./tests/github-ssh-config.sh} ${pkgs.openssh}/bin/ssh ${sshConfig.install}
               ''}
               touch "$out"
             '';

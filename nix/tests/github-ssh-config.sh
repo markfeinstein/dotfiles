@@ -1,23 +1,27 @@
 #!/usr/bin/env bash
 set -euo pipefail
-if grep -Eq '^Match host github\.com .*exec ' "$1"; then
-  echo 'FAIL: SSH still runs a GitHub key check when evaluating its config' >&2
-  exit 1
-fi
 HOME=$(mktemp -d "$PWD/home.XXXXXX")
 export HOME
 unset REX_BLOCK SSH_AUTH_SOCK
 mkdir -p "$HOME/.ssh"
-sed "s|~/.ssh/dotfiles-hosts\.conf|$HOME/hosts.conf|g" "$1" >"$HOME/config"
 printf 'Match host github.com user git\n IdentityFile ~/.ssh/bookmark.pub\nHost example.org\n IdentityFile ~/.ssh/other.pub\n' >"$HOME/bookmarks"
-ssh=$2
-select_hosts=$3
+ssh=$1
+select_config=$2
 activate() {
-  "$select_hosts" "$HOME/state/ssh-hosts.conf"
-  # Keep the selected fragment, but give its includes only fixture files.
+  "$select_config" "$HOME/state/ssh-config" "$@"
+  if ! grep -qx 'Host github.com' "$HOME/state/ssh-config"; then
+    echo 'FAIL: activation did not select a complete SSH config' >&2
+    exit 1
+  fi
+  if grep -Eq 'dotfiles-hosts\.conf|^Match host github\.com .*exec ' "$HOME/state/ssh-config"; then
+    echo 'FAIL: SSH still uses a separate GitHub config or an SSH-time key check' >&2
+    exit 1
+  fi
+  [[ -L $HOME/state/ssh-config ]]
+  # Keep the selected config, but give its external includes only fixture files.
   sed -e "s|[^\"[:space:]]*/rex/ssh_config|$HOME/rex-config|g" \
     -e "s|[^\"[:space:]]*/\.ssh/config.local|$HOME/local-config|g" \
-    -e "s|~/.ssh/1Password/config|$HOME/bookmarks|g" "$HOME/state/ssh-hosts.conf" >"$HOME/hosts.conf"
+    -e "s|~/.ssh/1Password/config|$HOME/bookmarks|g" "$HOME/state/ssh-config" >"$HOME/config"
 }
 effective() { "$ssh" -G -T -F "$HOME/config" "$1"; }
 identities() { grep '^identityfile ' | cut -d' ' -f2-; }
@@ -30,16 +34,22 @@ fi
 grep -q '^identityagent .*1password' <<<"$fallback"
 [[ $(identities <<<"$fallback") == \~/.ssh/bookmark.pub ]]
 [[ $(effective git@github.com) == "$fallback" ]]
+printf '%s\n' "#!$BASH" 'exit 1' >"$HOME/mock-failed-enroll"
+chmod +x "$HOME/mock-failed-enroll"
+activate "$HOME/mock-failed-enroll"
+[[ $(effective github.com) == "$fallback" ]]
 printf 'Host github.com example.org\n IdentityFile ~/.ssh/from-rex.pub\n IdentityAgent /fixture-rex-agent\n ForwardAgent yes\n' >"$HOME/rex-config"
 printf 'Host github.com example.org\n IdentityFile ~/.ssh/from-local.pub\n IdentityAgent /fixture-local-agent\n' >"$HOME/local-config"
 fallback=$(effective github.com)
 grep -q '^identityagent /fixture-rex-agent$' <<<"$fallback"
 [[ $(identities <<<"$fallback") == $'~/.ssh/from-rex.pub\n~/.ssh/from-local.pub\n~/.ssh/bookmark.pub' ]]
 key=$HOME/.ssh/id_ed25519_github
-echo fixture >"$key"
-# The file appearing does not change SSH policy until the next activation.
-[[ $(effective github.com) == "$fallback" ]]
-activate
+# The mock reads HOME when the activation runs it.
+# shellcheck disable=SC2016
+printf '%s\n' "#!$BASH" 'echo fixture >"$HOME/.ssh/id_ed25519_github"' >"$HOME/mock-enroll"
+chmod +x "$HOME/mock-enroll"
+activate "$HOME/mock-enroll"
+[[ -s $key ]]
 github=$(effective github.com)
 if ! grep -q '^identityagent none$' <<<"$github" ||
   ! grep -q '^forwardagent no$' <<<"$github" ||
@@ -58,4 +68,27 @@ mv "$key" "$key.saved"
 ln -s "$key.saved" "$key"
 activate
 [[ $(effective github.com) == "$fallback" ]]
-echo 'PASS: bare GitHub SSH uses git and activation selects the local key or agent fallback'
+echo 'PASS: one complete SSH config selects the key in the same activation that enrolls it, or keeps fallback'
+
+ln -s "$HOME/unrelated" "$HOME/foreign-link"
+if "$select_config" "$HOME/foreign-link"; then
+  echo 'FAIL: activation replaced an unrelated symlink' >&2
+  exit 1
+fi
+[[ $(readlink "$HOME/foreign-link") == "$HOME/unrelated" ]]
+ln -s "$(readlink "$HOME/state/ssh-config")"$'\n' "$HOME/newline-link"
+if "$select_config" "$HOME/newline-link"; then
+  echo 'FAIL: activation treated a link with a trailing newline as its own' >&2
+  exit 1
+fi
+unlink "$key"
+# The mock creates a regular file at the destination while enrollment is open.
+# shellcheck disable=SC2016
+printf '%s\n' "#!$BASH" 'echo preserve >"$HOME/enrollment-collision"' >"$HOME/mock-collision"
+chmod +x "$HOME/mock-collision"
+if "$select_config" "$HOME/enrollment-collision" "$HOME/mock-collision"; then
+  echo 'FAIL: activation replaced a file created during enrollment' >&2
+  exit 1
+fi
+[[ ! -L $HOME/enrollment-collision && $(<"$HOME/enrollment-collision") == preserve ]]
+echo 'PASS: activation preserves unowned config paths even when they appear during enrollment'
