@@ -14,8 +14,6 @@ let
     enrolled:
     pkgs.writeText configName (
       ''
-        IgnoreUnknown UseKeychain
-
         Host github.com
           User git
       ''

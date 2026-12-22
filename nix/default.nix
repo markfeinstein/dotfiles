@@ -308,7 +308,8 @@ let
               ${pkgs.stdenv.shell} ${./tests/github-ssh.sh} ${./lib/github-ssh.sh}
               ${lib.optionalString pkgs.stdenv.hostPlatform.isDarwin ''
                 test "$(readlink ${personal.home.file.".ssh/config".source})" = ${lib.escapeShellArg sshConfig.path}
-                ${pkgs.stdenv.shell} ${./tests/github-ssh-config.sh} ${pkgs.openssh}/bin/ssh ${sshConfig.install}
+                # Exercise Apple's UseKeychain option with the client these Macs run.
+                ${pkgs.stdenv.shell} ${./tests/github-ssh-config.sh} /usr/bin/ssh ${sshConfig.install}
               ''}
               touch "$out"
             '';
