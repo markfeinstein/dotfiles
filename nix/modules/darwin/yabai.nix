@@ -6,6 +6,15 @@
 }:
 let
   primaryUser = config.system.primaryUser;
+  opacityConfigHeader = "${yabaiInput}/src/declarative_config.h";
+  # Source builds use this input's schema. Signed artifacts may use an older one.
+  supportsInactiveWindowOpacity =
+    lib.elem config.dotfiles.yabai.installSource [
+      "head"
+      "local"
+    ]
+    && builtins.pathExists opacityConfigHeader
+    && lib.hasInfix ''"inactive_window_opacity"'' (builtins.readFile opacityConfigHeader);
   nightlyPin = builtins.fromJSON (builtins.readFile "${yabaiInput}/nix/nightly.json");
   nightlyAvailable = builtins.all (value: value != null) [
     (nightlyPin.tag or null)
@@ -324,6 +333,8 @@ let
 
       window_animation_duration = 0.0;
       inactive_window_dim = config.dotfiles.yabai.inactiveWindowDim;
+      inactive_window_opacity =
+        if supportsInactiveWindowOpacity then config.dotfiles.yabai.inactiveWindowOpacity else null;
 
       # Native active-window outline.
       active_window_highlight = true;
@@ -449,6 +460,16 @@ in
       description = ''
         Darken inactive tiled windows from 0 (off) to 1 (solid black).
         Leave unset to omit the setting on Yabai builds without dimming support.
+      '';
+    };
+
+    inactiveWindowOpacity = lib.mkOption {
+      type = lib.types.nullOr (lib.types.addCheck (lib.types.numbers.between 0 1) (value: value > 0));
+      default = null;
+      example = 0.8;
+      description = ''
+        Opacity multiplier for inactive tiled windows, from above 0 to 1 (off).
+        Emitted only for source builds that support it. Requires the matching scripting addition.
       '';
     };
 
