@@ -20,10 +20,8 @@ let
 in
 {
   defaultProvider = "openai-codex";
-  # Neovim's CodeCompanion chat uses the same OpenAI model
-  # (nvim/plugin/codecompanion.lua).
-  defaultModel = "gpt-6.2-sol";
-  defaultThinkingLevel = "high";
+  defaultModel = "gpt-6.3-astra";
+  defaultThinkingLevel = "medium";
   externalEditor = "nvim";
   hideThinkingBlock = true;
   showCacheMissNotices = true;

@@ -125,7 +125,8 @@ assert
     "{?(!(anthropic|claude-bridge|claude-code|openai-codex))/!(${superseded}|*claude-*),openai-codex/!(${superseded}|*claude-*|gpt-5.6-sol|gpt-5.6-terra)}"
   ];
 assert (settings personal.config).defaultProvider == "openai-codex";
-assert (settings personal.config).defaultModel == "gpt-6.2-sol";
+assert (settings personal.config).defaultModel == "gpt-6.3-astra";
+assert (settings personal.config).defaultThinkingLevel == "medium";
 assert (settings hiddenProvider).enabledModels == [ "@(!(claude-code))/${supersededIds}" ];
 assert
   (settings hiddenIdsOnHiddenProvider).enabledModels == (settings hiddenProvider).enabledModels;
