@@ -101,8 +101,6 @@ in
       settings."*" = {
         # Rex remote hosts need to use the selected agent for Git and SSH.
         ForwardAgent = true;
-        AddKeysToAgent = "no";
-        Compression = false;
         ServerAliveInterval = 0;
         ServerAliveCountMax = 3;
         HashKnownHosts = false;
