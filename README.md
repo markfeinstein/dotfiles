@@ -54,6 +54,11 @@ reading any keys from 1Password. Personal Macs offer keys from
 `Private` first, then `Homelab`. Work Macs offer keys only from `Work`.
 Turn on **Use the SSH Agent** in 1Password’s Developer settings on each Mac.
 
+Nix-managed SSH clients enable agent forwarding for every destination, so SSH
+connections to Rex remote hosts can use the selected agent for Git and SSH.
+Only connect to trusted hosts: forwarded agents let processes on the remote
+host request signatures, but do not expose the private keys.
+
 On personal Macs, SSH and Git use local 1Password unless the Rex terminal has
 an active agent forward. To approve requests on M1 for the `dotfiles` session
 on M5, run this on M1 and leave it running:
@@ -358,6 +363,8 @@ provider for fresh sessions and subagent roles with
 [Claude Bridge preset](docs/pi-claude-bridge.md).
 Both profiles compact with [pi-grounded-compaction](docs/pi-compaction.md):
 OpenAI models on the personal profile, Claude or Gemini on the work profile.
+The optional [hash-edit extension](docs/pi-hash-edit.md) adds stale-safe,
+line-hash-anchored reads and writes without replacing Pi's normal `edit` tool.
 
 ## Install
 
