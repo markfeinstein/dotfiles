@@ -9,18 +9,8 @@ let
   profileCfg = config.profile.ssh.onePasswordAgent;
   darwinSocket = ''"~/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock"'';
   useRexAgent = cfg.enable && config.dotfiles.rex.enable && config.profile.name == "personal";
-  localIncludes = config.dotfiles.ssh.localIncludes;
-  bookmarks = lib.optional cfg.enable "~/.ssh/1Password/config";
-  managedIncludes = localIncludes ++ bookmarks;
-  includeLine = lib.concatMapStringsSep " " (
-    path: ''"${lib.replaceStrings [ "\\" "\"" ] [ "\\\\" "\\\"" ] path}"''
-  ) managedIncludes;
-
+  sshHosts = import ../../lib/github-ssh-config.nix { inherit config lib pkgs; };
   personalMac = pkgs.stdenv.hostPlatform.isDarwin && config.profile.name == "personal";
-  githubKey = pkgs.writeShellScript "github-key-present" ''
-    key=$HOME/.ssh/id_ed25519_github
-    [[ -f $key && -s $key && ! -L $key ]]
-  '';
   enroll = pkgs.writeShellApplication {
     name = "enroll-github-ssh";
     runtimeInputs = [
@@ -80,41 +70,17 @@ in
         if [[ ! -e "$HOME/.ssh/id_ed25519_github" && -t 0 ]]; then
           run ${lib.getExe enroll} || echo "GitHub SSH enrollment incomplete; check ~/.ssh before retrying." >&2
         fi
+        run ${sshHosts.install} ${lib.escapeShellArg sshHosts.path}
       ''
     );
 
     programs.ssh = {
       enable = true;
       enableDefaultConfig = false;
-      # IdentityFile is additive and agent settings are first wins. Skip all
-      # managed includes for enrolled GitHub only; retain their order elsewhere.
-      includes = lib.mkIf (!personalMac) managedIncludes;
-      settings.includes-other = lib.mkIf (personalMac && managedIncludes != [ ]) (
-        lib.hm.dag.entryBefore [ "rex-agent" ] {
-          header = "Match host *,!github.com";
-          Include = includeLine;
-        }
-      );
-      settings.includes-github = lib.mkIf (personalMac && managedIncludes != [ ]) (
-        lib.hm.dag.entryBefore [ "rex-agent" ] {
-          header = ''Match host github.com !exec "${githubKey}"'';
-          Include = includeLine;
-        }
-      );
-
-      # Non-Apple SSH clients must still be able to parse the same config.
+      # Activation installs one host fragment. In the enrolled variant, other
+      # includes are excluded for GitHub because IdentityFile is additive.
+      includes = if personalMac then [ sshHosts.include ] else sshHosts.includes;
       extraOptionOverrides.IgnoreUnknown = lib.mkIf personalMac "UseKeychain";
-      settings.github-key = lib.mkIf personalMac (
-        lib.hm.dag.entryBefore [ "rex-agent" ] {
-          header = ''Match host github.com exec "${githubKey}"'';
-          User = "git";
-          IdentityAgent = "none";
-          ForwardAgent = false;
-          IdentitiesOnly = true;
-          IdentityFile = "~/.ssh/id_ed25519_github";
-          UseKeychain = true;
-        }
-      );
 
       # OpenSSH keeps the first IdentityAgent it reads. Host * is the fallback.
       settings.rex-agent = lib.mkIf useRexAgent {

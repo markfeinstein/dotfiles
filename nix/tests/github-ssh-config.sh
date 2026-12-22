@@ -1,17 +1,27 @@
 #!/usr/bin/env bash
 set -euo pipefail
+if grep -Eq '^Match host github\.com .*exec ' "$1"; then
+  echo 'FAIL: SSH still runs a GitHub key check when evaluating its config' >&2
+  exit 1
+fi
 HOME=$(mktemp -d "$PWD/home.XXXXXX")
 export HOME
 unset REX_BLOCK SSH_AUTH_SOCK
 mkdir -p "$HOME/.ssh"
-# Keep the managed include directives in place, but give them only fixture files.
-sed -e "s|[^\"[:space:]]*/rex/ssh_config|$HOME/rex-config|g" \
-  -e "s|[^\"[:space:]]*/.ssh/config.local|$HOME/local-config|g" \
-  -e "s|~/.ssh/1Password/config|$HOME/bookmarks|g" "$1" >"$HOME/config"
+sed "s|[^\"[:space:]]*/dotfiles/ssh-hosts\.conf|$HOME/hosts.conf|g" "$1" >"$HOME/config"
 printf 'Host github.com\n IdentityFile ~/.ssh/bookmark.pub\nHost example.org\n IdentityFile ~/.ssh/other.pub\n' >"$HOME/bookmarks"
 ssh=$2
+select_hosts=$3
+activate() {
+  "$select_hosts" "$HOME/state/ssh-hosts.conf"
+  # Keep the selected fragment, but give its includes only fixture files.
+  sed -e "s|[^\"[:space:]]*/rex/ssh_config|$HOME/rex-config|g" \
+    -e "s|[^\"[:space:]]*/\.ssh/config.local|$HOME/local-config|g" \
+    -e "s|~/.ssh/1Password/config|$HOME/bookmarks|g" "$HOME/state/ssh-hosts.conf" >"$HOME/hosts.conf"
+}
 effective() { "$ssh" -G -T -F "$HOME/config" "git@$1"; }
 identities() { grep '^identityfile ' | cut -d' ' -f2-; }
+activate
 fallback=$(effective github.com)
 grep -q '^identityagent .*1password' <<<"$fallback"
 [[ $(identities <<<"$fallback") == \~/.ssh/bookmark.pub ]]
@@ -20,7 +30,11 @@ printf 'Host github.com example.org\n IdentityFile ~/.ssh/from-local.pub\n Ident
 fallback=$(effective github.com)
 grep -q '^identityagent /fixture-rex-agent$' <<<"$fallback"
 [[ $(identities <<<"$fallback") == $'~/.ssh/from-rex.pub\n~/.ssh/from-local.pub\n~/.ssh/bookmark.pub' ]]
-echo fixture >"$HOME/.ssh/id_ed25519_github"
+key=$HOME/.ssh/id_ed25519_github
+echo fixture >"$key"
+# The file appearing does not change SSH policy until the next activation.
+[[ $(effective github.com) == "$fallback" ]]
+activate
 github=$(effective github.com)
 if ! grep -q '^identityagent none$' <<<"$github" ||
   ! grep -q '^forwardagent no$' <<<"$github" ||
@@ -34,4 +48,8 @@ other=$(effective example.org)
 grep -q '^identityagent /fixture-rex-agent$' <<<"$other"
 grep -q '^forwardagent yes$' <<<"$other"
 [[ $(identities <<<"$other") == $'~/.ssh/from-rex.pub\n~/.ssh/from-local.pub\n~/.ssh/other.pub' ]]
-echo 'PASS: enrolled GitHub excludes other keys and agents; fallback preserves include order'
+mv "$key" "$key.saved"
+ln -s "$key.saved" "$key"
+activate
+[[ $(effective github.com) == "$fallback" ]]
+echo 'PASS: activation selects the static GitHub identity or restores fallback, with no SSH-time key check'
