@@ -105,8 +105,6 @@ in
         ServerAliveCountMax = 3;
         HashKnownHosts = false;
         UserKnownHostsFile = "~/.ssh/known_hosts";
-        ControlMaster = "no";
-        ControlPath = "~/.ssh/master-%r@%n:%p";
         ControlPersist = "no";
       }
       // lib.optionalAttrs (cfg.enable && pkgs.stdenv.hostPlatform.isDarwin) {
