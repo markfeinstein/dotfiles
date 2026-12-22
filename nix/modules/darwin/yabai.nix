@@ -337,7 +337,7 @@ let
         if supportsInactiveWindowOpacity then config.dotfiles.yabai.inactiveWindowOpacity else null;
 
       # Native active-window outline.
-      active_window_highlight = true;
+      active_window_highlight = config.dotfiles.yabai.activeWindowHighlight;
       active_window_highlight_color = 4288466904; # 0xff9ccfd8
       active_window_highlight_radius = 12.0;
       active_window_highlight_width = 3.0;
@@ -451,6 +451,12 @@ in
       ];
       default = "off";
       description = "Focus windows on hover without raising them (autofocus) or raise them too (autoraise).";
+    };
+
+    activeWindowHighlight = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = "Draw an outline around the focused window.";
     };
 
     inactiveWindowDim = lib.mkOption {
