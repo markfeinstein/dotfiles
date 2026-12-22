@@ -346,7 +346,7 @@ let
       native_edge_resize = true;
       mouse_bsp_live_resize = false;
 
-      focus_follows_mouse = "off";
+      focus_follows_mouse = config.dotfiles.yabai.focusFollowsMouse;
       mouse_follows_focus = false;
     };
     # Every managed Mac uses the fixed nine-Space layout.
@@ -428,6 +428,16 @@ in
         With "local", rebuild compiles the committed main branch from
         ~/dev/yabai/main instead, without changing the locked Yabai input.
       '';
+    };
+
+    focusFollowsMouse = lib.mkOption {
+      type = lib.types.enum [
+        "off"
+        "autofocus"
+        "autoraise"
+      ];
+      default = "off";
+      description = "Focus windows on hover without raising them (autofocus) or raise them too (autoraise).";
     };
 
     inactiveWindowDim = lib.mkOption {

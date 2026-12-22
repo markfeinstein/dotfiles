@@ -220,6 +220,7 @@ let
         {
           dotfiles.yabai.installSource = "local";
           dotfiles.yabai.inactiveWindowDim = 0.4;
+          dotfiles.yabai.focusFollowsMouse = "autofocus";
           home-manager.users.${config.system.primaryUser} =
             { config, ... }:
             {
