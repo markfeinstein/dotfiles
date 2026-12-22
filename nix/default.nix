@@ -213,6 +213,10 @@ let
   );
   darwinConfigurations = {
     personal = mkDarwin [ darwinPersonal ];
+    m5 = mkDarwin [
+      darwinPersonal
+      { dotfiles.yabai.installSource = "local"; }
+    ];
     work = mkDarwin [ darwinWork ];
   };
   personalPkgs = darwinConfigurations.personal.pkgs;
@@ -715,12 +719,9 @@ let
               select =
                 sourceInfo:
                 let
-                  mac = darwinConfigurations.personal.extendModules {
+                  mac = darwinConfigurations.m5.extendModules {
                     modules = [
-                      {
-                        dotfiles.yabai.installSource = lib.mkForce "local";
-                        _module.args.yabaiInput = lib.mkForce (yabai // { inherit sourceInfo; });
-                      }
+                      { _module.args.yabaiInput = lib.mkForce (yabai // { inherit sourceInfo; }); }
                     ];
                   };
                 in
