@@ -252,11 +252,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797984051,
-        "narHash": "sha256-G6utO5p4fQaPMofAGMv4GVICLxsXWYQf9/gdiU8kSDI=",
+        "lastModified": 1797997086,
+        "narHash": "sha256-5pJqIMf+WmdCsh8etRfts4yJMQeL2DkN8e/yyWn1f+U=",
         "owner": "markfeinstein",
         "repo": "yabai",
-        "rev": "b57806dd887805c66e1fa3d0f69b61ac4ccd2003",
+        "rev": "115b3616ebdf78f3cb533a3c31ef7694463506d4",
         "type": "github"
       },
       "original": {
