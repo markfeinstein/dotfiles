@@ -218,7 +218,7 @@ let
       (
         { config, ... }:
         {
-          dotfiles.yabai.installSource = "head";
+          dotfiles.yabai.installSource = "local";
           dotfiles.yabai.activeWindowHighlight = false;
           dotfiles.yabai.inactiveWindowDim = 0.5;
           dotfiles.yabai.inactiveWindowOpacity = 0.8;
@@ -737,7 +737,6 @@ let
           yabai-local-source =
             let
               m5 = darwinConfigurations.m5.config;
-              github = m5.home-manager.users.${m5.system.primaryUser}.programs.yabai;
               # Keep the opt-in local source restricted to Git checkouts.
               select =
                 sourceInfo:
@@ -746,7 +745,6 @@ let
                     modules = [
                       {
                         _module.args.yabaiInput = lib.mkForce (yabai // { inherit sourceInfo; });
-                        dotfiles.yabai.installSource = lib.mkForce "local";
                       }
                     ];
                   };
@@ -756,13 +754,11 @@ let
               checkout = select (yabai.sourceInfo // { revCount = 1; });
               head = yabai.packages.aarch64-darwin.head;
             in
-            assert m5.dotfiles.yabai.installSource == "head";
-            assert github.install.source == "head";
-            assert github.finalPackage == head;
-            assert !github.settings.config.active_window_highlight;
-            assert github.settings.config.inactive_window_dim == 0.5;
+            assert m5.dotfiles.yabai.installSource == "local";
+            assert !checkout.settings.config.active_window_highlight;
+            assert checkout.settings.config.inactive_window_dim == 0.5;
             assert m5.dotfiles.yabai.inactiveWindowOpacity == 0.8;
-            assert github.settings.config.focus_follows_mouse == "autofocus";
+            assert checkout.settings.config.focus_follows_mouse == "autofocus";
             assert !(builtins.tryEval archive.install.source).success;
             assert checkout.install.source == "head";
             assert checkout.finalPackage == head;
@@ -772,9 +768,9 @@ let
               !(
                 (builtins.fromJSON personalConfig.dotfiles.yabai.nativeConfigJson).config ? inactive_window_opacity
               );
-            assert github.install.localSigning.teamIdentifier == "GYXXG6S7KM";
+            assert checkout.install.localSigning.teamIdentifier == "GYXXG6S7KM";
             assert lib.hasSuffix "/Applications/Home Manager Apps/Yabai.app/Contents/MacOS/yabai"
-              github.service.finalExecutable;
+              checkout.service.finalExecutable;
             personalPkgs.runCommand "yabai-local-source-check" { } "touch $out";
           yabai-signed-app = personalPkgs.runCommand "yabai-signed-app-check" { } ''
             app=${personalYabaiPackage}/Applications/Yabai.app
