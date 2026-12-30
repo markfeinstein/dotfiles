@@ -372,7 +372,6 @@ local function ensure_codecompanion(trigger)
 	local opts = {
 		interactions = {
 			chat = {
-				-- Pi's OpenAI default model (nix/modules/home/pi/settings.nix).
 				adapter = {
 					name = "openai",
 					model = "gpt-6.2-sol",

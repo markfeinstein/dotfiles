@@ -201,8 +201,6 @@ in
           }
         ];
 
-        # Rex installs and updates its own agent skill (see manageRexClient);
-        # a Home Manager copy would block `rex skill setup` as foreign.
         dotfiles.rex.finalConfigSource = rexConfigSource;
 
         home = {
@@ -219,9 +217,6 @@ in
           file = {
             ".local/bin/rex-history-picker".source = lib.getExe rexHistoryPicker;
             ".local/bin/rex-label-window".source = lib.getExe rexLabelWindow;
-            ".pi/agent/extensions/rex-model-picker.ts".source = ../../../agents/extensions/rex-model-picker.ts;
-            ".pi/agent/extensions/rex-tab-label.ts".source = ../../../agents/extensions/rex-tab-label.ts;
-            ".pi/agent/extensions/rex-worker-mute.ts".source = ../../../agents/extensions/rex-worker-mute.ts;
           };
         };
 
@@ -266,9 +261,6 @@ in
             ssh_config=${lib.escapeShellArg "${config.home.homeDirectory}/.ssh/config"}
             preference_domain=com.superlogical.rex
             working_status_args='{"dock_badge":false,"notifications":true,"sound":false,"sound_name":"loading","tabs":true}'
-            skill_setup() {
-              ${pkgs.bash}/bin/bash ${../../../bin/rex/skill-setup} "$rex" ${lib.getExe pkgs.jq} ${pkgs.coreutils}/bin
-            }
             rose_pine_themes=(
               ${lib.escapeShellArg "${config.xdg.configHome}/rex/themes/${rexOtherDarkThemeName}"}
               ${lib.escapeShellArg "${config.xdg.configHome}/rex/themes/Rose Pine Dawn"}
@@ -288,7 +280,6 @@ in
               exit 1
             elif [ -n "''${DRY_RUN_CMD:-}" ]; then
               "$rex" terminfo setup --dry-run --json
-              DRY_RUN_CMD="$DRY_RUN_CMD" skill_setup
               echo "Would reload Rex config when a local server is running"
               echo "Would configure working-status activity and turn off Autobalance splits in each connected Rex app on this Mac"
               echo "Would import the managed Rosé Pine themes in each connected Rex app on this Mac"
@@ -297,10 +288,6 @@ in
                 printf '%s\n' "$terminfo_output" >&2
                 exit 1
               fi
-
-              # Rex's own skill and hooks for every detected agent harness,
-              # replacing only Nix-managed leftovers; never fails activation.
-              DRY_RUN_CMD= skill_setup
 
               # Checking the installed Lua needs no server. Never mistake a bad
               # config for a stopped server, or hide a running server's error.

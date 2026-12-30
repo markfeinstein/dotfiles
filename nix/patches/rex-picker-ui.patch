@@ -358,7 +358,7 @@
 
      #[test]
 +    fn syntax_highlighting_detects_file_types_and_tokens() {
-+        assert_eq!(syntax_language("agents/global-instructions.md"), SyntaxLanguage::Markdown);
++        assert_eq!(syntax_language("AGENTS.md"), SyntaxLanguage::Markdown);
 +        assert_eq!(syntax_language("src/main.rs"), SyntaxLanguage::Rust);
 +        assert_eq!(syntax_language("config.json"), SyntaxLanguage::Json);
 +        assert!(highlight_code("const value = 42; // comment", SyntaxLanguage::JavaScript).len() >= 4);

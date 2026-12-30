@@ -5,7 +5,6 @@ return function(context)
   local terminal_creator = context.terminal_creator
   local terminal_shell = context.terminal_shell
   local process_cwd = context.process_cwd
-  local normalized_process_name = context.normalized_process_name
   local home = os.getenv("HOME") or ""
 
   local function prompt_failure(why, detail)
@@ -118,32 +117,6 @@ return function(context)
     end
     return nil
   end
-
-  -- Pi owns the model catalog and renders the floating picker. Rex only
-  -- forwards the shortcut into the focused Pi terminal, which keeps this path
-  -- independent of the remote host's filesystem, shell, and netcat binary.
-  rex.action{
-    name = "model_picker",
-    title = "Select Pi Model",
-    description = "Open Pi's floating model picker for the focused session.",
-    category = "Pane",
-    keywords = "pi model picker floating ai",
-    run = function(ctx)
-      if ctx.block_id == nil then error("the model picker needs a focused Pi pane", 0) end
-      local process = rex.block.call(terminal_creator, "process", { block_id = ctx.block_id })
-      if process == nil or normalized_process_name(process.foreground) ~= "pi" then
-        return false
-      end
-      -- Kitty CSI-u for super+m, handled by rex-model-picker.ts without
-      -- typing into the Pi editor or sending Enter.
-      local written, err = rex.block.call(terminal_creator, "write", {
-        block_id = ctx.block_id,
-        data = "\27[109;9u",
-      })
-      if written == nil then error("Unable to open Pi's model picker: " .. tostring(err), 0) end
-      return true
-    end,
-  }
 
   -- Worktree paths and branch names appear on every connected app.
   rex.action{

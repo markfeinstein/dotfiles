@@ -147,6 +147,7 @@ in
         124
         125
         126
+        233 # Window Minimize (Cmd+M); leave it available for app shortcuts.
       ];
       enabled = [
         32

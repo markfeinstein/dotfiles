@@ -23,13 +23,9 @@ in
   home.packages = [
     pkgs._1password-cli
     pkgs.actionlint
-    pkgs.claude-code
-    pkgs.crush
     pkgs.gitleaks
     pkgs.markdownlint-cli
-    pkgs.opencode
     pkgs.openssl
-    pkgs.pi-bolt
     pkgs.presenterm
     # macOS's /usr/bin/python3 is 3.9, which rejects the f-strings agents
     # write for 3.12+ (PEP 701).
@@ -51,10 +47,6 @@ in
     {
       assertion = lib.getName pkgs._1password-cli == "1password-cli";
       message = "The common package policy expects the 1Password CLI package";
-    }
-    {
-      assertion = lib.versions.major pkgs.opencode.version == "2";
-      message = "The common package policy expects OpenCode v2";
     }
   ];
 }

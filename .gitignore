@@ -8,14 +8,12 @@
 .direnv/
 result
 result-*
+/.pi/mcp.json
 
 # Language and package-manager caches
 __pycache__/
 *.py[cod]
 node_modules/
-
-# Home Manager-managed project configuration
-/opencode.json
 
 # Local environment and credential files
 .env

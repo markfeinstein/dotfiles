@@ -193,26 +193,6 @@
         "type": "github"
       }
     },
-    "pi-bolt-nix": {
-      "inputs": {
-        "nixpkgs": [
-          "nixpkgs"
-        ]
-      },
-      "locked": {
-        "lastModified": 1797869620,
-        "narHash": "sha256-ffnIfBf3Z8jcqsBtVQ5KnaIvy4U4nm6pPJXwwQnLCxA=",
-        "owner": "RogerNavelsaker",
-        "repo": "nixpkg-pi-bolt",
-        "rev": "2df5015a825eb85c9f51b86630ba0f132df83294",
-        "type": "github"
-      },
-      "original": {
-        "owner": "RogerNavelsaker",
-        "repo": "nixpkg-pi-bolt",
-        "type": "github"
-      }
-    },
     "pi-subagents": {
       "flake": false,
       "locked": {
@@ -228,6 +208,23 @@
         "ref": "v0.91.0",
         "repo": "pi-subagents",
         "type": "github"
+      }
+    },
+    "pie": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1798660113,
+        "narHash": "sha256-7lSG7MQnfpQPWU9EkXMimqqcmH6HRYI+A4RAitMtu8I=",
+        "ref": "main",
+        "rev": "5d8c9443ba4c7fa564234e94e1e98eb798a69ea0",
+        "revCount": 76,
+        "type": "git",
+        "url": "file:///Users/mark/dev/pie"
+      },
+      "original": {
+        "ref": "main",
+        "type": "git",
+        "url": "file:///Users/mark/dev/pie"
       }
     },
     "rex-picker": {
@@ -261,8 +258,8 @@
         "nix-packages": "nix-packages",
         "nixpkgs": "nixpkgs",
         "obsidian-nvim": "obsidian-nvim",
-        "pi-bolt-nix": "pi-bolt-nix",
         "pi-subagents": "pi-subagents",
+        "pie": "pie",
         "rex-picker": "rex-picker",
         "yabai": "yabai"
       }

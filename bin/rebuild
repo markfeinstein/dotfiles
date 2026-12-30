@@ -95,6 +95,10 @@ Inputs:
   A GitHub input whose url line ends with `# rebuild: latest-release` moves to
   the newest vX.Y.Z tag of its repository before the lock is updated.
 
+Commit subjects:
+  If only flake.lock and/or those release-tag URLs changed, rebuild uses
+  "chore(flake): update inputs" without calling Pi, unless --commit-message is set.
+
 Environment:
   DOTFILES_PROFILE, DOTFILES_PROFILE_FILE, DOTFILES_SOURCE_DIR, DOTFILES_HOST,
   DOTFILES_FLAKE, DOTFILES_PERSONAL_FLAKE, DOTFILES_WORK_FLAKE, DOTFILES_REPO,
@@ -762,15 +766,15 @@ release_bump_only() {
 commit_index() {
   git diff --cached --quiet && return 0
   local subject=$manual_message pi_output diff_file
-  local -a pi_args=(--print --no-session --no-tools --no-extensions --no-skills --no-context-files)
-  if [[ -n "$commit_model" ]]; then
-    pi_args+=(--model "$commit_model" --thinking low)
-  fi
   if [[ -z "$subject" ]] && git diff --cached --quiet -- . ':(exclude)flake.lock' ':(exclude)flake.nix' \
     && release_bump_only; then
     subject='chore(flake): update inputs'
   elif [[ -z "$subject" ]] && command -v pi >/dev/null 2>&1; then
     confirm 'Send the approved staged patch to Pi for a commit subject?' || fail 'Pi review declined'
+    local -a pi_args=(--print --no-session --no-tools --no-extensions --no-skills --no-context-files)
+    if [[ -n "$commit_model" ]]; then
+      pi_args+=(--model "$commit_model" --thinking low)
+    fi
     diff_file="$tmp_dir/commit.diff"
     git diff --cached --no-ext-diff -- . ':(exclude)flake.lock' >"$diff_file"
     if pi_output=$(head -c 60000 "$diff_file" | pi "${pi_args[@]}" \

@@ -4,7 +4,6 @@ return function(context)
 -- Direct macOS overrides extend the built-in terminal workflow.
 rex.bind("cmd+l", "session.previous")
 rex.bind("cmd+shift+l", "session.next")
-rex.bind("cmd+m", "model_picker")
 rex.bind("cmd+`", "toggle_scratch_terminal")
 -- yabai maps Cmd-H to this private direct chord so macOS Hide cannot win
 -- and no prefix timing is involved.

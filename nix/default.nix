@@ -10,8 +10,8 @@
   obsidian-nvim,
   rex-picker,
   yabai,
+  pie,
   pi-subagents,
-  pi-bolt-nix,
   ...
 }:
 let
@@ -46,53 +46,38 @@ let
   yabaiOverlay = final: _prev: {
     yabai = yabai.packages.${final.stdenv.hostPlatform.system}.default;
   };
+  pieOverlay = final: _prev: {
+    pie-extensions =
+      final.runCommand "pie-extensions"
+        {
+          nativeBuildInputs = [ final.nodejs ];
+        }
+        ''
+          cd "${pie}"
+          node scripts/build-local-package.mjs "$out"
+        '';
+  };
   piSubagentsOverlay = final: _prev: {
     pi-subagents = final.callPackage ./packages/pi-subagents.nix {
       src = pi-subagents;
       rev = pi-subagents.rev or "unknown";
     };
   };
-  piBoltOverlay =
-    final: _prev:
-    let
-      platform = if final.stdenv.hostPlatform.isDarwin then "darwin" else "linux";
-      variant = if final.stdenv.hostPlatform.isx86_64 then "x64-baseline" else "arm64";
-      hashes = {
-        "aarch64-darwin" = "sha256-fI7t4nuZAKqsfEzjlKVxcobVUPqeGF36E8YRlu+OlLY=";
-        "aarch64-linux" = "sha256-2l/8qwCGuIFXy6mzioPv9D6eqyk7+q6NbPq9K6EXc8k=";
-        "x86_64-linux" = "sha256-wCg5kIRK6o8K6W2VqM4HJ613Aq1Wex5cqOZ/5qtTF6A=";
-      };
-    in
-    {
-      # The upstream flake currently prefixes its version twice in the release
-      # URL; keep its derivation and fix only the source URL and hash here.
-      pi-bolt = pi-bolt-nix.packages.${final.stdenv.hostPlatform.system}.default.overrideAttrs (old: {
-        src = final.fetchurl {
-          url = "https://github.com/opensec-git/Pi-Bolt/releases/download/${old.version}/pi-bolt-${platform}-${variant}.tar.gz";
-          hash = hashes.${final.stdenv.hostPlatform.system};
-        };
-        # On macOS, the small `pi` launcher starts the adjacent native
-        # `pi-bin`; the upstream Nix package installs only the launcher.
-        postInstall = (old.postInstall or "") + ''
-          install -m755 pi-bin "$out/libexec/pi-bin"
-        '';
-      });
-    };
   overlay = lib.composeManyExtensions [
     rexPickerOverlay
     yabaiOverlay
+    pieOverlay
     piSubagentsOverlay
-    piBoltOverlay
     packageOverlay
   ];
   nixpkgsConfig.allowUnfreePredicate =
     package:
     builtins.elem (lib.getName package) [
       "1password-cli"
+      "antigravity-cli"
+      "chatgpt"
       "keymapp"
-      "claude-code"
       "copilot-language-server"
-      "crush"
       "terraform"
     ];
   pkgsFor =
@@ -108,6 +93,7 @@ let
     imports = [
       homeCommon
       ./profiles/personal.nix
+      ./modules/home/ai
     ];
   };
   homeWork = {
@@ -296,11 +282,6 @@ let
         {
           home-personal = homeConfigurations."${system}-personal".activationPackage;
           home-work = homeConfigurations."${system}-work".activationPackage;
-          opencode-v2 = import ./tests/opencode-v2.nix {
-            personal = homeConfigurations."${system}-personal";
-            work = homeConfigurations."${system}-work";
-            inherit lib pkgs;
-          };
           profile-obsidian = import ./tests/profile-obsidian.nix {
             inherit
               darwinConfigurations
@@ -332,113 +313,6 @@ let
                 python ${./tests/rex-rebuild.py} ${../bin/rex/rebuild}
                 touch "$out"
               '';
-          # Rex owns its agent skill: neither profile's Home Manager installs
-          # one, and both Darwin activations run the skill setup script. Rex is
-          # Darwin-only, so Linux homes have no Rex activation to check.
-          rex-skill-setup =
-            let
-              homes = map (profile: homeConfigurations."${system}-${profile}".config) [
-                "personal"
-                "work"
-              ];
-            in
-            assert lib.all (home: !(builtins.hasAttr ".agents/skills/rex/SKILL.md" home.home.file)) homes;
-            assert lib.all (
-              home: lib.hasInfix "-skill-setup \"$rex\"" home.home.activation.manageRexClient.data
-            ) (lib.optionals pkgs.stdenv.hostPlatform.isDarwin homes);
-            pkgs.runCommand "rex-skill-setup-check"
-              {
-                nativeBuildInputs = [
-                  pkgs.coreutils
-                  pkgs.jq
-                  pkgs.python3
-                ];
-              }
-              ''
-                export PATH="${pkgs.bashNonInteractive}/bin:$PATH"
-                python ${./tests/rex-skill-setup.py} ${../bin/rex/skill-setup}
-                touch "$out"
-              '';
-          rex-worker-labels =
-            pkgs.runCommand "rex-worker-labels-check"
-              {
-                nativeBuildInputs = [
-                  pkgs.coreutils
-                  pkgs.gawk
-                  pkgs.jq
-                  pkgs.python3
-                ];
-              }
-              ''
-                export PATH="${pkgs.bashNonInteractive}/bin:$PATH"
-                python ${./tests/rex-label-window.py} ${../.}
-                touch "$out"
-              '';
-          pi-hash-edit =
-            pkgs.runCommand "pi-hash-edit-check"
-              {
-                nativeBuildInputs = [
-                  pkgs.coreutils
-                  pkgs.nodejs
-                ];
-              }
-              ''
-                cp ${../agents/extensions/hash-edit.ts} hash-edit.ts
-                cp ${../agents/extensions/hash-edit.test.ts} hash-edit.test.ts
-                node --test hash-edit.test.ts
-                touch "$out"
-              '';
-          pi-compaction =
-            let
-              piPackages = home: home.config.programs.pi-coding-agent.settings.packages;
-              groundedPackage =
-                home:
-                let
-                  matches = lib.filter (lib.hasInfix "-pi-grounded-compaction-") (piPackages home);
-                in
-                assert builtins.length matches == 1;
-                builtins.head matches;
-              # Old Sol-only compaction extensions would race grounded-compaction.
-              noOtherCompactor =
-                home:
-                lib.all (name: !(lib.hasSuffix "-compaction" name)) (
-                  map (lib.removePrefix ".pi/agent/extensions/") (builtins.attrNames home.config.home.file)
-                );
-              personalHome = homeConfigurations."${system}-personal";
-              workHome = homeConfigurations."${system}-work";
-              bridgeWorkHome = workHome.extendModules {
-                modules = [ { dotfiles.pi.claudeBridge.enable = true; } ];
-              };
-            in
-            assert lib.all noOtherCompactor [
-              personalHome
-              workHome
-              bridgeWorkHome
-            ];
-            pkgs.runCommand "pi-compaction-check"
-              {
-                nativeBuildInputs = [ pkgs.nodejs ];
-                PI_BIN = lib.getExe pkgs.pi-coding-agent;
-                PI_MODULE_ROOT = "${pkgs.pi-coding-agent}/lib/node_modules/pi-monorepo";
-                PI_COMPACTION_SETTINGS = pkgs.writeText "pi-compaction-settings.json" (
-                  builtins.toJSON (import ./modules/home/pi/settings.nix { inherit lib pkgs; }).compaction
-                );
-                PI_GROUNDED_PERSONAL = groundedPackage personalHome;
-                PI_GROUNDED_WORK = groundedPackage workHome;
-                PI_GROUNDED_WORK_BRIDGE = groundedPackage bridgeWorkHome;
-              }
-              ''
-                export HOME="$TMPDIR/home"
-                mkdir -p "$HOME"
-                node --test \
-                  ${./tests/pi-compaction.test.mjs} \
-                  ${./tests/pi-grounded-compaction.test.mjs}
-                touch "$out"
-              '';
-          pi-coordinator = import ./tests/pi-coordinator.nix {
-            home = homeConfigurations."${system}-work";
-            inherit lib pkgs;
-          };
           obsidian-quickadd =
             pkgs.runCommand "obsidian-quickadd-check" { nativeBuildInputs = [ pkgs.nodejs ]; }
               ''
@@ -457,39 +331,6 @@ let
               }
               ''
                 python ${./tests/git-readonly.py} ${../bin/git-readonly.py}
-                touch "$out"
-              '';
-          code-review-helper =
-            pkgs.runCommand "code-review-helper-check"
-              {
-                nativeBuildInputs = [
-                  pkgs.git
-                  pkgs.git-readonly
-                  pkgs.nodejs
-                ];
-              }
-              ''
-                export HOME="$TMPDIR/home"
-                mkdir -p "$HOME"
-                # The installed copy: the helper finds policy.json beside it.
-                CODE_REVIEW_HELPER=${
-                  homeConfigurations."${system}-personal".activationPackage
-                }/home-files/.agents/skills/code-review/scripts/review.mjs \
-                  node --test ${./tests/code-review.test.cjs}
-                touch "$out"
-              '';
-          guardrails-rules =
-            pkgs.runCommand "guardrails-rules-check" { nativeBuildInputs = [ pkgs.nodejs ]; }
-              ''
-                GUARDRAILS_RULES=${
-                  pkgs.writeText "guardrails.json" (builtins.toJSON (import ./modules/home/pi/guardrails.nix { }))
-                } \
-                GUARDRAILS_RULES_INFRA=${
-                  pkgs.writeText "guardrails-infra.json" (
-                    builtins.toJSON (import ./modules/home/pi/guardrails.nix { gateInfraChanges = true; })
-                  )
-                } \
-                  node --test ${./tests/guardrails-rules.test.cjs}
                 touch "$out"
               '';
           import-gh-nix-token =
@@ -512,11 +353,6 @@ let
               ${pkgs.stdenv.shell} ${./tests/rebuild-release-inputs.sh} ${script}
               touch "$out"
             '';
-          pi-profile-options = import ./tests/pi-profile-options.nix {
-            home = homeConfigurations."${system}-work";
-            personal = homeConfigurations."${system}-personal";
-            inherit lib pkgs;
-          };
           marksman-binary = pkgs.runCommand "marksman-binary-check" { } ''
             ${pkgs.python3}/bin/python ${./tests/marksman-lsp.py} ${lib.getExe pkgs.marksman}
             touch "$out"
@@ -757,6 +593,7 @@ in
         git-project
         git-readonly
         marksman
+        pie-extensions
         ;
     }
   );

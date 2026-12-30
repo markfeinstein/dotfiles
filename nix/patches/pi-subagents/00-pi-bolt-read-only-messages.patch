@@ -1,0 +1,12 @@
+--- a/package.json
++++ b/package.json
+@@ -77,7 +77,8 @@
+     ],
+     "prompts": [
+       "./prompts"
+-    ]
++    ],
++    "messages": "read-only"
+   },
+   "peerDependencies": {
+     "@earendil-works/pi-agent-core": "*",

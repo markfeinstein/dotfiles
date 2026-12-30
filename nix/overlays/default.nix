@@ -18,12 +18,7 @@ in
   git-project = final.callPackage ../packages/git-project.nix { };
   git-readonly = final.callPackage ../packages/git-readonly.nix { };
   marksman = final.callPackage ../packages/marksman-bin.nix { };
-  # Follow the latest Pi release provided by the updated nixpkgs input. Keep
-  # only the local compaction compatibility patch until Pi supports it natively.
-  pi-coding-agent = prev.pi-coding-agent.overrideAttrs (old: {
-    # Remove once Pi supports percentage-based auto-compaction natively.
-    patches = (old.patches or [ ]) ++ [ ./pi-compaction-threshold-percent.patch ];
-  });
+  pi-coding-agent = nixPackages.packages.${final.stdenv.hostPlatform.system}.pi-coding-agent;
   # LLVM 23 inserted a VFS parameter before the environment-variable argument.
   # Remove once nixd calls the current ParseCommandLineOptions signature.
   nixd = prev.nixd.overrideAttrs (old: {

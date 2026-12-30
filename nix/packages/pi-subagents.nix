@@ -42,6 +42,7 @@ buildNpmPackage {
   buildPhase = ''
     runHook preBuild
     node scripts/build-package.mjs
+    jq -e '.pi.messages == "read-only"' dist-pkg/package.json >/dev/null
     runHook postBuild
   '';
 

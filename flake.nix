@@ -45,15 +45,16 @@
       inputs.home-manager.follows = "home-manager";
     };
 
+    # Local checkout: rebuild refreshes the lock from committed main by default.
+    pie = {
+      url = "git+file:///Users/mark/dev/pie?ref=main";
+      flake = false;
+    };
+
     # rebuild moves this to the newest vX.Y.Z tag before updating the lock.
     pi-subagents = {
       url = "github:nicobailon/pi-subagents/v0.91.0"; # rebuild: latest-release
       flake = false;
-    };
-
-    pi-bolt-nix = {
-      url = "github:RogerNavelsaker/nixpkg-pi-bolt";
-      inputs.nixpkgs.follows = "nixpkgs";
     };
 
     yabai = {

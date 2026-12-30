@@ -48,6 +48,10 @@ in
       SUEnableAutomaticChecks = true;
       SUScheduledCheckInterval = 3600.0;
 
+      # Rex's Window menu still assigns Cmd+M even with symbolic hotkey 233 off.
+      # Remove that key equivalent without disabling the Minimize menu item.
+      NSUserKeyEquivalents.Minimize = "​"; # U+200B (zero-width space)
+
       "Workspace.appearance" = "dark";
       "Workspace.interfaceStyle" = "useTheme";
       "Workspace.animationStyle" = "snappy";
