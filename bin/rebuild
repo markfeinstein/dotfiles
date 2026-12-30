@@ -31,6 +31,7 @@ no_commit=0
 stage_all=0
 scan_secrets=1
 health_check=1
+sync_ssh_keys=0
 yes=0
 fallback_message=0
 manual_message=''
@@ -75,6 +76,7 @@ Workflow:
   --commit-message TEXT    Use this conventional commit subject
   --fallback-message       Permit a generic subject if Pi is unavailable
   --no-health-check        Skip the optional post-activation hook
+  --sync-ssh-keys          Refresh a pending 1Password SSH export after switch
   --yes, -y                Approve review prompts non-interactively
   --show-trace, -L         Pass Nix diagnostics to builds
   --help, -h               Show this help
@@ -203,6 +205,7 @@ while (($#)); do
     --stage-all) stage_all=1; shift ;;
     --no-secret-scan) scan_secrets=0; shift ;;
     --no-health-check) health_check=0; shift ;;
+    --sync-ssh-keys) sync_ssh_keys=1; shift ;;
     --fallback-message) fallback_message=1; shift ;;
     --yes|-y) yes=1; shift ;;
     --show-trace|-L|--print-build-logs) nix_args+=("$1"); shift ;;
@@ -210,6 +213,10 @@ while (($#)); do
     *) fail "unknown option: $1" ;;
   esac
 done
+
+if ((sync_ssh_keys)) && [[ "$mode" != switch ]]; then
+  fail '--sync-ssh-keys is valid only for switch'
+fi
 
 resolve_dotfiles_system
 [[ -z "$host" && -z "${DOTFILES_HOST:-}" ]] || host_from_override=1
@@ -446,6 +453,13 @@ activate_configuration() {
   activated=yes
 }
 
+sync_local_ssh_keys() {
+  ((sync_ssh_keys)) || return 0
+  local importer="$HOME/.ssh/onepassword-export-sync"
+  [[ -x "$importer" ]] || fail 'SSH key sync is not enabled for this configuration (activation completed)'
+  "$importer" --sync || fail 'SSH key sync failed (activation completed)'
+}
+
 if [[ "$mode" == doctor ]]; then
   printf 'Nix: %s\n' "$(nix --version)"
   if [[ "$source_mode" == local ]]; then
@@ -469,14 +483,18 @@ if ((dry_run)); then
     printf 'Would validate and build the selected remote configuration.\n'
   fi
   [[ "$mode" != switch ]] || printf 'Would activate the exact built output.\n'
+  ((!sync_ssh_keys)) || printf 'Would refresh a pending 1Password SSH export after activation.\n'
   exit 0
 fi
 
 if [[ "$source_mode" == remote ]]; then
   validate_identity
   build_configuration
-  [[ "$mode" != switch ]] || activate_configuration
-  [[ "$mode" != switch ]] || run_health_checks
+  if [[ "$mode" == switch ]]; then
+    activate_configuration
+    sync_local_ssh_keys
+    run_health_checks
+  fi
   exit 0
 fi
 
@@ -818,4 +836,5 @@ if [[ "$mode" == update ]]; then
   exit 0
 fi
 activate_configuration || fail 'activation failed (commit, if created, was preserved)'
+sync_local_ssh_keys
 run_health_checks

@@ -23,6 +23,27 @@ let
       };
     }
   );
+  onePasswordId = lib.types.strMatching "[a-z0-9]{26}";
+  exportIdentity = lib.types.submodule {
+    options = {
+      host = lib.mkOption {
+        type = lib.types.strMatching "[a-zA-Z0-9][a-zA-Z0-9.-]*";
+        description = "Exact SSH hostname or alias (no wildcards)";
+      };
+      user = lib.mkOption {
+        type = lib.types.strMatching "[a-zA-Z0-9_][a-zA-Z0-9_.-]*";
+        description = "Exact remote SSH username";
+      };
+      vault = lib.mkOption {
+        type = onePasswordId;
+        description = "Exported 1Password vault ID";
+      };
+      item = lib.mkOption {
+        type = onePasswordId;
+        description = "Exported 1Password SSH key item ID";
+      };
+    };
+  };
   vaults = config.profile.obsidian.vaults;
   profileAssertions =
     lib.optionals (vaults != null) [
@@ -65,6 +86,26 @@ in
         null inherits the selected Home Manager profile fallback; an explicit
         list, including an empty list, replaces that fallback.
       '';
+    };
+
+    ssh.onePasswordExport = {
+      vaults = lib.mkOption {
+        type = (if isDarwin then lib.types.nullOr else lib.id) (lib.types.listOf onePasswordId);
+        default = if isDarwin then null else [ ];
+        description = "1Password vault IDs to export; null on Darwin inherits the profile, empty disables sync";
+      };
+
+      revision = lib.mkOption {
+        type = (if isDarwin then lib.types.nullOr else lib.id) lib.types.ints.unsigned;
+        default = if isDarwin then null else 0;
+        description = "Local SSH export revision; null on Darwin inherits the profile revision";
+      };
+
+      identities = lib.mkOption {
+        type = (if isDarwin then lib.types.nullOr else lib.id) (lib.types.listOf exportIdentity);
+        default = if isDarwin then null else [ ];
+        description = "Host/user bindings for exported keys; null on Darwin inherits the profile bindings";
+      };
     };
 
     ssh.onePasswordAgent = {
@@ -180,6 +221,11 @@ in
             enable = lib.mkDefault config.profile.ssh.onePasswordAgent.enable;
             keys = lib.mkDefault config.profile.ssh.onePasswordAgent.keys;
           };
+          # As with vault inventory below, a Darwin override beats profile defaults,
+          # and can be replaced by an explicit Home Manager value.
+          ssh.onePasswordExport = lib.mapAttrs (_: lib.mkOverride 900) (
+            lib.filterAttrs (_: value: value != null) config.profile.ssh.onePasswordExport
+          );
           user = lib.mkDefault config.profile.user;
         }
         // lib.optionalAttrs (vaults != null) {

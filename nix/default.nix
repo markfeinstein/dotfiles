@@ -369,6 +369,15 @@ let
               ${pkgs.stdenv.shell} ${./tests/import-gh-nix-token.sh} ${lib.getExe importer} ${./lib/init-pass.sh}
               touch "$out"
             '';
+          ssh-key-sync = import ./tests/ssh-key-sync.nix {
+            inherit
+              darwinConfigurations
+              homeConfigurations
+              system
+              lib
+              pkgs
+              ;
+          };
           rebuild-source =
             let
               inlineShellLibrary = import ./lib/inline-shell-library.nix { inherit lib; };
@@ -376,6 +385,7 @@ let
             in
             pkgs.runCommand "rebuild-source-check" { nativeBuildInputs = [ pkgs.git ]; } ''
               ${pkgs.stdenv.shell} ${./tests/rebuild-release-inputs.sh} ${script}
+              ${pkgs.stdenv.shell} ${./tests/rebuild-ssh-sync.sh} ${script}
               touch "$out"
             '';
           marksman-binary = pkgs.runCommand "marksman-binary-check" { } ''
