@@ -62,15 +62,6 @@ in
       settings."*" = {
         # Rex remote hosts need to use the selected agent for Git and SSH.
         ForwardAgent = true;
-        AddKeysToAgent = "no";
-        Compression = false;
-        ServerAliveInterval = 0;
-        ServerAliveCountMax = 3;
-        HashKnownHosts = false;
-        UserKnownHostsFile = "~/.ssh/known_hosts";
-        ControlMaster = "no";
-        ControlPath = "~/.ssh/master-%r@%n:%p";
-        ControlPersist = "no";
       }
       // lib.optionalAttrs (cfg.enable && pkgs.stdenv.hostPlatform.isDarwin) {
         IdentityAgent = darwinSocket;
