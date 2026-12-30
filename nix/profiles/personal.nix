@@ -23,7 +23,6 @@
       deviceId = lib.mkDefault "unit:435a1a87";
     };
 
-    rex.passwordPicker.enable = true;
     rebuild.githubTokenReference = "op://Homelab/GitHub Personal Access Token/credential";
 
     neovim.features.ai = true;

@@ -12,7 +12,6 @@ dofile("rex/modules/bindings.lua")({
   prefix = function(key, action, args)
     rex.bind("ctrl+space>" .. key, action, args)
   end,
-  password_picker_enabled = false,
 })
 
 assert(bindings["cmd+`"].action == "toggle_scratch_terminal")

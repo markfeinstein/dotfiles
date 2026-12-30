@@ -45,6 +45,11 @@ in
 
       git = {
         autoWrapCommitMessage = true;
+        diffRenderers = [
+          {
+            command = "delta --{{colorScheme}} --paging=never";
+          }
+        ];
         ignoreWhitespaceInDiffView = true;
         parseEmoji = true;
       };

@@ -10,9 +10,6 @@ local rex_picker = os.getenv("REX_PICKER_PATH") or "rex-picker"
 local rex_capture = "@rex_capture@"
 local scrollback_editor = "@scrollback_editor@"
 local rex_lazygit = "rex-lazygit"
--- Home Manager replaces this exact default for profiles that enable the
--- personal password-store picker.
-local password_picker_enabled = false
 local terminal_creator = "com.superlogical.terminal"
 local terminal_shell = "com.superlogical.terminal.shell"
 local terminal_command = "@terminal_command@"
@@ -170,7 +167,6 @@ load_module("pickers")({
   rex_capture = rex_capture,
   scrollback_editor = scrollback_editor,
   rex_lazygit = rex_lazygit,
-  password_picker_enabled = password_picker_enabled,
 })
 
 load_module("ssh_keys")({
@@ -191,5 +187,4 @@ load_module("prompts")({
 
 load_module("bindings")({
   prefix = prefix,
-  password_picker_enabled = password_picker_enabled,
 })

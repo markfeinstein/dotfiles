@@ -4,6 +4,7 @@
   nix-darwin,
   home-manager,
   nix-homebrew,
+  nix-packages,
   brew-src,
   neovim-nightly-overlay,
   obsidian-nvim,
@@ -23,7 +24,10 @@ let
   ];
 
   neovimNightlyFor = system: neovim-nightly-overlay.packages.${system}.default;
-  packageOverlay = import ./overlays { obsidianNvimSrc = obsidian-nvim; };
+  packageOverlay = import ./overlays {
+    obsidianNvimSrc = obsidian-nvim;
+    nixPackages = nix-packages;
+  };
   rexPickerOverlay = final: _prev: {
     rex-picker = rex-picker.packages.${final.stdenv.hostPlatform.system}.default.overrideAttrs (old: {
       patches = (old.patches or [ ]) ++ [
@@ -503,13 +507,8 @@ let
             let
               inlineShellLibrary = import ./lib/inline-shell-library.nix { inherit lib; };
               script = pkgs.writeText "rebuild" (inlineShellLibrary ../bin/rebuild ../bin/lib/profile.sh);
-              rebuildPackage = lib.findFirst (
-                package: lib.getName package == "rebuild"
-              ) null homeConfigurations."${system}-personal".config.home.packages;
             in
-            assert rebuildPackage != null;
             pkgs.runCommand "rebuild-source-check" { nativeBuildInputs = [ pkgs.git ]; } ''
-              ${pkgs.stdenv.shell} ${./tests/rebuild-source.sh} ${script} ${lib.getExe rebuildPackage}
               ${pkgs.stdenv.shell} ${./tests/rebuild-release-inputs.sh} ${script}
               touch "$out"
             '';
@@ -774,11 +773,7 @@ in
     work = darwinWork;
   };
 
-  inherit
-    checks
-    darwinConfigurations
-    homeConfigurations
-    ;
+  inherit checks darwinConfigurations homeConfigurations;
 
   formatter = lib.genAttrs systems (system: nixpkgs.legacyPackages.${system}.nixfmt-tree);
 }

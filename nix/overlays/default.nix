@@ -1,4 +1,4 @@
-{ obsidianNvimSrc }:
+{ obsidianNvimSrc, nixPackages }:
 final: prev:
 let
   upstreamPkgs = import final.path {
@@ -18,12 +18,21 @@ in
   git-project = final.callPackage ../packages/git-project.nix { };
   git-readonly = final.callPackage ../packages/git-readonly.nix { };
   marksman = final.callPackage ../packages/marksman-bin.nix { };
-  pam-tid-look = final.callPackage ../packages/pam-tid-look.nix { };
   # Follow the latest Pi release provided by the updated nixpkgs input. Keep
   # only the local compaction compatibility patch until Pi supports it natively.
   pi-coding-agent = prev.pi-coding-agent.overrideAttrs (old: {
     # Remove once Pi supports percentage-based auto-compaction natively.
     patches = (old.patches or [ ]) ++ [ ./pi-compaction-threshold-percent.patch ];
+  });
+  # LLVM 23 inserted a VFS parameter before the environment-variable argument.
+  # Remove once nixd calls the current ParseCommandLineOptions signature.
+  nixd = prev.nixd.overrideAttrs (old: {
+    postPatch = (old.postPatch or "") + ''
+      substituteInPlace tools/nixd.cpp \
+        --replace-fail '"NIXD_FLAGS");' 'nullptr, "NIXD_FLAGS");'
+      substituteInPlace tools/nixd-attrset-eval.cpp \
+        --replace-fail '"NIXD_NIXPKGS_EVAL_FLAGS");' 'nullptr, "NIXD_NIXPKGS_EVAL_FLAGS");'
+    '';
   });
 
   # nixpkgs still ships Keymapp 1.3.7, which predates Wireless Voyager's
@@ -40,4 +49,7 @@ in
       })
     else
       prev.keymapp;
+}
+// prev.lib.optionalAttrs (prev.stdenv.hostPlatform.system == "aarch64-darwin") {
+  inherit (nixPackages.packages.aarch64-darwin) pam-tid-look;
 }

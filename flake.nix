@@ -39,6 +39,12 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
+    nix-packages = {
+      url = "git+https://github.com/markfeinstein/nix-packages.git?ref=main";
+      inputs.nixpkgs.follows = "nixpkgs";
+      inputs.home-manager.follows = "home-manager";
+    };
+
     # rebuild moves this to the newest vX.Y.Z tag before updating the lock.
     pi-subagents = {
       url = "github:nicobailon/pi-subagents/v0.91.0"; # rebuild: latest-release

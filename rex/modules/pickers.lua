@@ -10,7 +10,6 @@ return function(context)
   local rex_capture = context.rex_capture
   local scrollback_editor = context.scrollback_editor
   local rex_lazygit = context.rex_lazygit
-  local password_picker_enabled = context.password_picker_enabled
 
   local function open_picker(_ctx, label, command, bounds, cwd)
     local layer = open_terminal_layer(label, command, bounds, cwd)
@@ -148,27 +147,6 @@ rex.action{
     )
   end,
 }
-
-if password_picker_enabled then
-  rex.action{
-    name = "password_picker",
-    title = "Copy Password",
-    description = "Choose a pass entry by name and copy its first line without displaying the secret.",
-    category = "Pane",
-    keywords = "password pass secret clipboard picker floating",
-    run = function(ctx)
-      if ctx.session_id == nil or ctx.block_id == nil then
-        error("the password picker needs a focused terminal pane", 0)
-      end
-
-      return open_picker(ctx,
-        "Password Store",
-        { rex_picker, "password", "--origin-block", ctx.block_id },
-        { 0.18, 0.18, 0.64, 0.64 }
-      )
-    end,
-  }
-end
 
 local docs_pages = {
   { id = "customize/custom-ui", title = "Custom UI", icon = "document", action = "rex_docs_custom_ui" },

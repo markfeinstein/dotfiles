@@ -87,10 +87,7 @@ let
           --replace-fail '@scrollback_editor@' "$scrollbackEditor" \
           --replace-fail '@terminal_command@' "$terminalCommand" \
           --replace-fail '@ssh_key_manager@' "$sshKeyManager" \
-          --replace-fail '"@nvim_sessions_dir@"' "$nvimSessionsDir" \
-          --replace-fail \
-            'local password_picker_enabled = false' \
-            'local password_picker_enabled = ${if cfg.passwordPicker.enable then "true" else "false"}'
+          --replace-fail '"@nvim_sessions_dir@"' "$nvimSessionsDir"
       '';
 
   rexHistoryPicker = pkgs.writeShellApplication {
@@ -186,8 +183,6 @@ in
       default = "${config.home.homeDirectory}/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex";
       description = "Version-matched CLI bundled with Rex.app";
     };
-
-    passwordPicker.enable = lib.mkEnableOption "the personal pass-backed Rex password picker";
 
     finalConfigSource = lib.mkOption {
       type = lib.types.path;

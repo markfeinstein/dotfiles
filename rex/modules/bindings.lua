@@ -1,6 +1,5 @@
 return function(context)
   local prefix = context.prefix
-  local password_picker_enabled = context.password_picker_enabled
 
 -- Direct macOS overrides extend the built-in terminal workflow.
 rex.bind("cmd+l", "session.previous")
@@ -20,9 +19,6 @@ prefix("ctrl+space", "client.key_hints.show")
 prefix("h", "client.key_hints.show")
 prefix("r", "client.mode.enter", { name = "resize" })
 prefix("shift+r", "client.config.reload")
-if password_picker_enabled then
-  prefix("shift+p", "password_picker")
-end
 prefix("shift+k", "ssh_key_manager")
 prefix("l", "session.previous")
 prefix("shift+l", "session.next")
