@@ -3,11 +3,11 @@
     "brew-src": {
       "flake": false,
       "locked": {
-        "lastModified": 1798641849,
-        "narHash": "sha256-2+TAviSjxiONHUupinx6p7JCXBjf6X0prVk/prSsH3w=",
+        "lastModified": 1798662655,
+        "narHash": "sha256-51sHC0CoId+vm8jxfxtr3Aas5iyFKUfxw4bDoJ6AaS0=",
         "owner": "Homebrew",
         "repo": "brew",
-        "rev": "068aabe9f9fdc30051b94645ad810c43b7a3212d",
+        "rev": "5c291f14b8cd1d2dcc690a4e5677c0ce60cc90fa",
         "type": "github"
       },
       "original": {
@@ -213,11 +213,11 @@
     "pie": {
       "flake": false,
       "locked": {
-        "lastModified": 1798660113,
-        "narHash": "sha256-7lSG7MQnfpQPWU9EkXMimqqcmH6HRYI+A4RAitMtu8I=",
+        "lastModified": 1798662977,
+        "narHash": "sha256-6lUXQgd/k53ek+u3ZcBmPpOiSwAOSxxvXSZU+BINKFk=",
         "ref": "main",
-        "rev": "5d8c9443ba4c7fa564234e94e1e98eb798a69ea0",
-        "revCount": 76,
+        "rev": "709c8523ea8055cb74eaf081f55d0f826f721a64",
+        "revCount": 80,
         "type": "git",
         "url": "file:///Users/mark/dev/pie"
       },
