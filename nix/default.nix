@@ -203,6 +203,31 @@ let
   );
   darwinConfigurations = {
     personal = mkDarwin [ darwinPersonal ];
+    m5 = mkDarwin [
+      darwinPersonal
+      (
+        { config, ... }:
+        {
+          dotfiles.yabai.installSource = "local";
+          dotfiles.yabai.activeWindowHighlight = false;
+          dotfiles.yabai.inactiveWindowDim = 0.5;
+          dotfiles.yabai.inactiveWindowOpacity = 0.8;
+          dotfiles.yabai.focusFollowsMouse = "autofocus";
+          home-manager.users.${config.system.primaryUser} =
+            { config, ... }:
+            {
+              programs.yabai = {
+                install.localSigning = {
+                  bundleIdentifier = "com.markfeinstein.yabai.local-development";
+                  identity = "Developer ID Application: FeinSoftware (GYXXG6S7KM)";
+                  teamIdentifier = "GYXXG6S7KM";
+                };
+                service.executable = "${config.home.homeDirectory}/Applications/Home Manager Apps/Yabai.app/Contents/MacOS/yabai";
+              };
+            };
+        }
+      )
+    ];
     work = mkDarwin [ darwinWork ];
   };
   personalPkgs = darwinConfigurations.personal.pkgs;
@@ -541,14 +566,14 @@ let
             '';
           yabai-local-source =
             let
-              # Exercise both input shapes without requiring a checkout on CI hosts.
+              m5 = darwinConfigurations.m5.config;
+              # Keep the opt-in local source restricted to Git checkouts.
               select =
                 sourceInfo:
                 let
-                  mac = darwinConfigurations.personal.extendModules {
+                  mac = darwinConfigurations.m5.extendModules {
                     modules = [
                       {
-                        dotfiles.yabai.installSource = lib.mkForce "local";
                         _module.args.yabaiInput = lib.mkForce (yabai // { inherit sourceInfo; });
                       }
                     ];
@@ -559,9 +584,23 @@ let
               checkout = select (yabai.sourceInfo // { revCount = 1; });
               head = yabai.packages.aarch64-darwin.head;
             in
+            assert m5.dotfiles.yabai.installSource == "local";
+            assert !checkout.settings.config.active_window_highlight;
+            assert checkout.settings.config.inactive_window_dim == 0.5;
+            assert m5.dotfiles.yabai.inactiveWindowOpacity == 0.8;
+            assert checkout.settings.config.focus_follows_mouse == "autofocus";
             assert !(builtins.tryEval archive.install.source).success;
             assert checkout.install.source == "head";
-            assert checkout.service.finalExecutable == "${head}/${head.executable}";
+            assert checkout.finalPackage == head;
+            assert
+              !((builtins.fromJSON personalConfig.dotfiles.yabai.nativeConfigJson).config ? inactive_window_dim);
+            assert
+              !(
+                (builtins.fromJSON personalConfig.dotfiles.yabai.nativeConfigJson).config ? inactive_window_opacity
+              );
+            assert checkout.install.localSigning.teamIdentifier == "GYXXG6S7KM";
+            assert lib.hasSuffix "/Applications/Home Manager Apps/Yabai.app/Contents/MacOS/yabai"
+              checkout.service.finalExecutable;
             personalPkgs.runCommand "yabai-local-source-check" { } "touch $out";
           yabai-signed-app = personalPkgs.runCommand "yabai-signed-app-check" { } ''
             app=${personalYabaiPackage}/Applications/Yabai.app

@@ -6,6 +6,15 @@
 }:
 let
   primaryUser = config.system.primaryUser;
+  opacityConfigHeader = "${yabaiInput}/src/declarative_config.h";
+  # Source builds use this input's schema. Signed artifacts may use an older one.
+  supportsInactiveWindowOpacity =
+    lib.elem config.dotfiles.yabai.installSource [
+      "head"
+      "local"
+    ]
+    && builtins.pathExists opacityConfigHeader
+    && lib.hasInfix ''"inactive_window_opacity"'' (builtins.readFile opacityConfigHeader);
   nightlyPin = builtins.fromJSON (builtins.readFile "${yabaiInput}/nix/nightly.json");
   nightlyAvailable = builtins.all (value: value != null) [
     (nightlyPin.tag or null)
@@ -299,7 +308,8 @@ let
 
   yabaiNativeConfig = {
     version = 3;
-    config = {
+    # Omit unset options so older signed builds never see unsupported keys.
+    config = lib.filterAttrs (_: value: value != null) {
       layout = "bsp";
       single_window_width_ratio = 0.96;
       single_window_min_width = 1200;
@@ -322,9 +332,12 @@ let
       menubar_space_filter = "occupied";
 
       window_animation_duration = 0.0;
+      inactive_window_dim = config.dotfiles.yabai.inactiveWindowDim;
+      inactive_window_opacity =
+        if supportsInactiveWindowOpacity then config.dotfiles.yabai.inactiveWindowOpacity else null;
 
       # Native active-window outline.
-      active_window_highlight = true;
+      active_window_highlight = config.dotfiles.yabai.activeWindowHighlight;
       active_window_highlight_color = 4288466904; # 0xff9ccfd8
       active_window_highlight_radius = 12.0;
       active_window_highlight_width = 3.0;
@@ -344,7 +357,7 @@ let
       native_edge_resize = true;
       mouse_bsp_live_resize = false;
 
-      focus_follows_mouse = "off";
+      focus_follows_mouse = config.dotfiles.yabai.focusFollowsMouse;
       mouse_follows_focus = false;
     };
     # Every managed Mac uses the fixed nine-Space layout.
@@ -418,13 +431,51 @@ in
       type = lib.types.enum [
         "nightly"
         "release"
+        "head"
         "local"
       ];
       default = if nightlyAvailable then "nightly" else "release";
       description = ''
         Follow the pinned signed nightly (or release before the first nightly).
+        With "head", build from the GitHub main revision pinned in flake.lock.
         With "local", rebuild compiles the committed main branch from
         ~/dev/yabai/main instead, without changing the locked Yabai input.
+      '';
+    };
+
+    focusFollowsMouse = lib.mkOption {
+      type = lib.types.enum [
+        "off"
+        "autofocus"
+        "autoraise"
+      ];
+      default = "off";
+      description = "Focus windows on hover without raising them (autofocus) or raise them too (autoraise).";
+    };
+
+    activeWindowHighlight = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = "Draw an outline around the focused window.";
+    };
+
+    inactiveWindowDim = lib.mkOption {
+      type = lib.types.nullOr (lib.types.numbers.between 0 1);
+      default = null;
+      example = 0.4;
+      description = ''
+        Darken inactive tiled windows from 0 (off) to 1 (solid black).
+        Leave unset to omit the setting on Yabai builds without dimming support.
+      '';
+    };
+
+    inactiveWindowOpacity = lib.mkOption {
+      type = lib.types.nullOr (lib.types.addCheck (lib.types.numbers.between 0 1) (value: value > 0));
+      default = null;
+      example = 0.8;
+      description = ''
+        Opacity multiplier for inactive tiled windows, from above 0 to 1 (off).
+        Emitted only for source builds that support it. Requires the matching scripting addition.
       '';
     };
 
