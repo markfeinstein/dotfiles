@@ -1,5 +1,4 @@
 return function(context)
-  local yabai = context.yabai
   local terminal_creator = context.terminal_creator
   local terminal_owns_navigation = context.terminal_owns_navigation
   local active_block_id = context.active_block_id
@@ -161,7 +160,8 @@ local function focus_from_pane(ctx, direction)
     return true
   end
 
-  rex.exec({ yabai, "-m", "window", "--focus-robust", native_direction[direction] }, {
+  -- The Rex server can run without the user profile on PATH.
+  rex.exec({ "@yabai@", "-m", "window", "--focus-robust", native_direction[direction] }, {
     timeout = 2,
     stdout = false,
     stderr = false,
